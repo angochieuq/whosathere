@@ -50,6 +50,13 @@ class WindowsSessionTrigger:
                         )
                     return 0
                 if msg == win32con.WM_DESTROY:
+                    if notification_registered:
+                        try:
+                            win32ts.WTSUnregisterSessionNotification(hwnd)
+                        except Exception:
+                            logger.exception(
+                                "Failed to unregister WTS session notification"
+                            )
                     win32gui.PostQuitMessage(0)
                     return 0
                 return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
@@ -77,12 +84,15 @@ class WindowsSessionTrigger:
                 self._ready.set()
                 win32gui.PumpMessages()
             finally:
-                if notification_registered:
+                # Fallback: unregister notification only if window still exists.
+                # Primary unregistration happens in WM_DESTROY handler above.
+                if notification_registered and hwnd is not None:
                     try:
-                        win32ts.WTSUnregisterSessionNotification(hwnd)
+                        if win32gui.IsWindow(hwnd):
+                            win32ts.WTSUnregisterSessionNotification(hwnd)
                     except Exception:
                         logger.exception(
-                            "Failed to unregister WTS session notification"
+                            "Failed to unregister WTS session notification (fallback)"
                         )
                 if hwnd is not None:
                     try:
@@ -109,7 +119,8 @@ class WindowsSessionTrigger:
         # start() sets _hwnd inside the pump thread; without waiting here a
         # stop() called immediately after start() would see _hwnd is None
         # and silently no-op, leaving the pump running forever.
-        self._ready.wait(timeout=5)
+        if not self._ready.wait(timeout=5):
+            logger.warning("Timeout waiting for trigger window to become ready")
 
         hwnd = self._hwnd
         if hwnd:
