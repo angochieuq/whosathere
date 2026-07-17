@@ -36,7 +36,7 @@ def cmd_calibrate() -> int:
     try:
         owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
     except NoOwnersError as e:
-        print(f"error: {e} - no enrolled owners - run: whosathere enroll", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         return 1
     matcher = FaceMatcher(owners, cfg.match_threshold)
     camera, pipeline = Camera(), FacePipeline()
