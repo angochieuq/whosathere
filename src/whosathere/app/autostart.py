@@ -5,6 +5,8 @@ VALUE = "WhoSatHere"
 
 
 def autostart_command() -> str:
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" run'
     return f'"{sys.executable}" -m whosathere run'
 
 

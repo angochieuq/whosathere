@@ -88,6 +88,16 @@ def cmd_run() -> int:
         owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
     except NoOwnersError as e:
         print(f"error: {e}", file=sys.stderr)
+        if getattr(sys, "frozen", False) and sys.platform == "win32":
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(
+                None,
+                "No enrolled face yet.\nOpen a terminal and run:\n"
+                "  whosathere-cli.exe enroll --name <your-name>",
+                "WhoSatHere",
+                0x30,
+            )
         return 1
 
     notifiers = []
@@ -174,6 +184,8 @@ def main() -> int:
     sub.add_parser("calibrate")
     a = sub.add_parser("autostart")
     a.add_argument("action", choices=["on", "off"])
+    if len(sys.argv) == 1:
+        sys.argv.append("run")
     args = p.parse_args()
     if args.cmd == "run":
         return cmd_run()
