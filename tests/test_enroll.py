@@ -47,3 +47,11 @@ def test_enrollment_keeps_only_single_face_frames(tmp_path):
     n = run_enrollment("anh", FakeCamera(frames), FakePipeline(per_frame), store, shots=3)
     assert n == 3  # frames with 0 or 2 faces skipped
     assert store.load_all().shape == (3, 512)
+
+
+def test_save_leaves_no_tmp_file(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1)])
+    s.save("anh", [unit(2)])
+    assert s.load_all().shape == (2, 512)
+    assert list(tmp_path.glob("*.tmp")) == []

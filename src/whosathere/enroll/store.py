@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +23,10 @@ class OwnerStore:
         new = np.stack(embeddings).astype(np.float32)
         data[name] = np.vstack([data[name], new]) if name in data else new
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez(self._path, **data)
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        with open(tmp, "wb") as f:
+            np.savez(f, **data)  # file handle keeps savez from appending .npz to the name
+        os.replace(tmp, self._path)
 
     def load_all(self) -> np.ndarray:
         data = self._read()
