@@ -23,6 +23,7 @@ class Observation(Enum):
 class Action(Enum):
     START_INCIDENT_WEBCAM = auto()
     START_INCIDENT_FULL = auto()
+    UPGRADE_INCIDENT_FULL = auto()
     STOP_INCIDENT = auto()
 
 
@@ -39,7 +40,13 @@ class PolicyEngine:
         return self._state
 
     def on_lock(self) -> list[Action]:
-        if self._cfg.arm_on_lock and self._state is State.DISARMED:
+        if self._state is State.GRACE:
+            # Locking again during the grace window means nobody is actively
+            # using the unlocked session anymore; go straight back to ARMED
+            # instead of leaving a stale grace timer running (which would
+            # otherwise fire a false incident once it expires).
+            self._enter(State.ARMED)
+        elif self._cfg.arm_on_lock and self._state is State.DISARMED:
             self._enter(State.ARMED)
         return []
 
@@ -47,6 +54,11 @@ class PolicyEngine:
         if self._state is State.ARMED:
             self._enter(State.GRACE)
             self._grace_started = self._clock()
+        elif self._state is State.INCIDENT:
+            # A fresh unlock during an active incident means a stranger
+            # unlocked the session mid-incident; upgrade to full evidence
+            # capture (screenshots + active window) without leaving INCIDENT.
+            return [Action.UPGRADE_INCIDENT_FULL]
         return []
 
     def on_manual_arm(self) -> list[Action]:

@@ -1,5 +1,6 @@
 import json
 import shutil
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +21,7 @@ class Incident:
         self.dir.mkdir(parents=True, exist_ok=True)
         self._seq = 0
         self._on_close = on_close
+        self._log_lock = threading.Lock()
         self.log("incident_start", mode=mode)
 
     def _next(self, prefix: str, ext: str) -> Path:
@@ -40,7 +42,7 @@ class Incident:
 
     def log(self, event: str, **fields) -> None:
         line = {"ts": _now(), "event": event, **fields}
-        with (self.dir / "timeline.jsonl").open("a", encoding="utf-8") as f:
+        with self._log_lock, (self.dir / "timeline.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
 
     def close(self) -> None:

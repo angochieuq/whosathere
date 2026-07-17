@@ -46,6 +46,8 @@ class Agent:
         self._incident_mode = "webcam"
         self._last_screenshot: float | None = None
         self._alert_sent = False
+        self._alert_retry_at: float | None = None
+        self._alert_thread: threading.Thread | None = None
         self._lock = threading.RLock()
 
     # -- external events ----------------------------------------------------
@@ -70,6 +72,7 @@ class Agent:
         with self._lock:
             self._execute(self.policy.tick())
             if self.policy.state is State.DISARMED:
+                self._camera.close()
                 return
             frame = self._camera.read()
             if frame is None:
@@ -102,17 +105,39 @@ class Agent:
                 self._incident_mode = "full" if a is Action.START_INCIDENT_FULL else "webcam"
                 self.current_incident = self._recorder.start(mode=self._incident_mode)
                 self._alert_sent = False
+                self._alert_retry_at = None
                 self._last_screenshot = None
+            elif a is Action.UPGRADE_INCIDENT_FULL:
+                self._incident_mode = "full"
+                self._last_screenshot = None
+                if self.current_incident:
+                    self.current_incident.log("session_unlocked")
             elif a is Action.STOP_INCIDENT and self.current_incident:
                 self.current_incident.close()
                 self.current_incident = None
                 self._recorder.enforce_quota()
 
+    def _dispatch_alert_async(self, inc: Incident, alert: Alert) -> None:
+        def worker() -> None:
+            results = self._dispatcher.dispatch(alert)
+            inc.log("alert_dispatch", results=results)
+            if results and not any(results.values()):
+                # Every notifier failed: un-latch the alert gate so the next
+                # step retries instead of silencing this incident forever.
+                with self._lock:
+                    self._alert_sent = False
+                    self._alert_retry_at = self._clock() + 30.0
+
+        t = threading.Thread(target=worker, daemon=True, name="alert-dispatch")
+        self._alert_thread = t
+        t.start()
+
     def _record(self, frame: np.ndarray) -> None:
         inc = self.current_incident
         assert inc is not None
         inc.add_webcam(frame)
-        if not self._alert_sent:
+        now = self._clock()
+        if not self._alert_sent and (self._alert_retry_at is None or now >= self._alert_retry_at):
             self._alert_sent = True
             ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
             alert = Alert(
@@ -120,7 +145,9 @@ class Agent:
                 body=f"mode={self._incident_mode} incident={inc.id}",
                 photo_jpeg=jpeg.tobytes() if ok else None,
             )
-            inc.log("alert_dispatch", results=self._dispatcher.dispatch(alert))
+            # Dispatch off the agent lock: notifier HTTP calls (with retries)
+            # can take up to ~66s and must never block step()/on_lock/etc.
+            self._dispatch_alert_async(inc, alert)
         if self._incident_mode == "full":
             now = self._clock()
             if self._last_screenshot is None or now - self._last_screenshot >= self._cfg.screenshot_interval_s:

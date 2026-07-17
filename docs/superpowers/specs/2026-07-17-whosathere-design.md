@@ -96,6 +96,7 @@ ARMED --(mặt khớp chủ)--> giữ ARMED, không làm gì (im lặng)
 ARMED --(session unlock)--> GRACE  # chưa biết ai unlock
 GRACE --(mặt khớp chủ trong 60s)--> DISARMED
 GRACE --(mặt lạ hoặc không thấy chủ sau 60s)--> INCIDENT (kèm screenshot mode)
+INCIDENT --(session unlock)--> INCIDENT (nâng cấp full mode)
 INCIDENT --(chủ xuất hiện + xác nhận trên tray)--> DISARMED
 ```
 

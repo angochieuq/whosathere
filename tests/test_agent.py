@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 
 from whosathere.app.agent import Agent
@@ -20,9 +22,13 @@ STRANGER = unit(2)
 class FakeCamera:
     def __init__(self):
         self.frame = np.zeros((48, 64, 3), np.uint8)
+        self.closed = False
 
     def read(self):
         return self.frame
+
+    def close(self):
+        self.closed = True
 
 
 class FakePipeline:
@@ -52,6 +58,17 @@ class SpyNotifier:
 
     def send(self, alert: Alert):
         self.alerts.append(alert)
+
+
+class AlwaysFailNotifier:
+    name = "fail"
+
+    def __init__(self):
+        self.calls = 0
+
+    def send(self, alert: Alert):
+        self.calls += 1
+        raise RuntimeError("boom")
 
 
 class FakeClock:
@@ -102,9 +119,13 @@ def test_stranger_fires_incident_and_alert(tmp_path):
         agent.step()
         clock.t += 2
     assert agent.policy.state is State.INCIDENT
+    # Alert dispatch happens off-thread now (I1/I2); join before asserting.
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
     assert len(spy.alerts) == 1
     assert spy.alerts[0].photo_jpeg is not None
     assert agent.current_incident is not None
+    assert agent._alert_sent is True
 
 
 def test_full_mode_records_screenshots(tmp_path):
@@ -209,3 +230,104 @@ def test_concurrent_disarm_during_steps_does_not_crash(tmp_path):
     from whosathere.policy.engine import State
 
     assert agent.policy.state in State
+
+
+def test_stranger_unlock_during_incident_upgrades_to_full_mode(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    assert agent.policy.state is State.INCIDENT
+    assert agent._incident_mode == "webcam"
+
+    agent.on_unlock()
+    assert agent.policy.state is State.INCIDENT
+    assert agent._incident_mode == "full"
+
+    clock.t += 1
+    agent.step()
+
+    files = list(agent.current_incident.dir.iterdir())
+    assert any(f.suffix == ".png" for f in files)
+    lines = [
+        json.loads(line)
+        for line in (agent.current_incident.dir / "timeline.jsonl").read_text().splitlines()
+    ]
+    events = [line["event"] for line in lines]
+    assert "session_unlocked" in events
+
+
+def test_disarmed_step_closes_camera(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.arm()
+    agent.step()
+    assert agent._camera.closed is False
+    agent.disarm()
+    agent.step()
+    assert agent._camera.closed is True
+
+
+def test_alert_dispatch_failure_unlatches_and_retries_after_window(tmp_path):
+    cfg = Config()
+    clock = FakeClock()
+    pipeline = FakePipeline()
+    fail_notifier = AlwaysFailNotifier()
+    agent = Agent(
+        config=cfg,
+        camera=FakeCamera(),
+        pipeline=pipeline,
+        matcher=FakeMatcher(),
+        gate=AlwaysMotion(),
+        policy=PolicyEngine(cfg, clock=clock),
+        recorder=IncidentRecorder(tmp_path, quota_mb=500),
+        dispatcher=Dispatcher([fail_notifier], retries=1, delay_s=0),
+        screenshot_fn=lambda: b"\x89PNGfake",
+        window_fn=lambda: "notepad.exe",
+        clock=clock,
+    )
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    # All notifiers failed: gate re-opens instead of silencing the incident.
+    assert agent._alert_sent is False
+    assert agent._alert_retry_at == clock.t + 30.0
+    first_call_count = fail_notifier.calls
+
+    # Before the retry window elapses, stepping again must not re-attempt.
+    agent.step()
+    assert fail_notifier.calls == first_call_count
+
+    # Advance past the retry window: next step attempts again.
+    clock.t += 31
+    agent.step()
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    assert fail_notifier.calls > first_call_count
+    assert agent._alert_sent is False
+
+
+def test_alert_dispatch_success_keeps_alert_sent_true(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    assert agent._alert_sent is True
+    assert agent._alert_retry_at is None
+    assert len(spy.alerts) == 1
+
+    # Further steps must not send a second alert.
+    agent.step()
+    clock.t += 2
+    agent._alert_thread.join(timeout=5) if agent._alert_thread else None
+    assert len(spy.alerts) == 1
