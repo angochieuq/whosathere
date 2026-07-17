@@ -131,7 +131,7 @@ class Notifier(Protocol):
 
 1. **Local-first:** không server trung gian; dữ liệu chỉ rời máy qua kênh user tự cấu hình (Telegram token của chính user).
 2. Lưu **embedding** khuôn mặt (vector 512 chiều), ảnh enrollment xoá được sau khi enroll; embedding không đảo ngược ra ảnh gốc một cách thực tế.
-3. Thư mục incident đặt DPAPI-encrypt (Windows `CryptProtectData`) cho file timeline; ảnh giữ nguyên (user cần mở xem nhanh) — quyết định: ưu tiên khả năng truy cập bằng chứng hơn mã hóa ảnh trong MVP.
+3. Thư mục incident lưu plaintext trong MVP (ưu tiên truy cập bằng chứng nhanh); mã hóa DPAPI cho timeline chuyển sang roadmap.
 4. Token Telegram lưu bằng Windows Credential Manager (`keyring`), không plaintext trong config.
 5. **Minh bạch:** đèn LED webcam sáng khi chụp — chấp nhận, đây là tool phòng thủ công khai, không phải spyware. README ghi rõ: chỉ dùng trên máy mình sở hữu/có thẩm quyền; tuân thủ luật ghi hình nơi làm việc của địa phương.
 6. Không thu âm thanh (MVP) — giảm rủi ro pháp lý nghe lén.
@@ -139,8 +139,8 @@ class Notifier(Protocol):
 ## 6. Xử lý lỗi
 
 - Webcam bị app khác chiếm / không có webcam → tray icon cảnh báo vàng + ghi log, thử lại theo backoff; không crash.
-- Camera bị rút/che khi ARMED → tự tạo sự kiện `camera_lost` trong incident log + cảnh báo Telegram (chính nó là tín hiệu đáng ngờ).
-- Model ONNX thiếu → lần chạy đầu tải về từ release GitHub của dự án, verify SHA256.
+- Camera bị rút/che khi đang có incident → ghi sự kiện `camera_lost` vào timeline (cảnh báo Telegram riêng cho sự kiện này: roadmap).
+- Model ONNX: insightface tự tải bộ `buffalo_sc` lần chạy đầu (host + verify SHA256 riêng của dự án: roadmap).
 - Trigger WTS đăng ký fail → fallback polling `LogonUI.exe` process; ghi degraded mode vào log.
 
 ## 7. Testing
@@ -152,7 +152,7 @@ class Notifier(Protocol):
 
 ## 8. Đóng gói & Phân phối
 
-- `pip install whosathere` (PyPI) cho dev; PyInstaller onedir + Inno Setup installer cho end-user Windows.
+- `pip install whosathere` (PyPI) cho dev; PyInstaller onedir (zip) cho end-user Windows trong MVP; Inno Setup installer: roadmap.
 - Autostart: registry `HKCU\...\Run` (bật/tắt trong tray).
 - README song ngữ: `README.md` (EN) + `README.vi.md` (VI), link chéo đầu file. License MIT.
 
