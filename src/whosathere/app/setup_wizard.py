@@ -10,11 +10,41 @@ so headless CI never touches a display.
 """
 
 from whosathere.notify.base import Alert
-from whosathere.notify.email import EmailNotifier, set_email_password
+from whosathere.notify.email import EmailNotifier, set_email_password, smtp_preset_for
 from whosathere.notify.telegram import TelegramNotifier, set_telegram_token
 from whosathere.notify.zalo import ZaloNotifier, set_zalo_token
 
 SHOTS = 8
+
+
+def _open_url(url: str) -> None:
+    """Open `url` in the user's default browser. Never raises -- a failed
+    browser launch shouldn't crash the wizard, just gets logged."""
+    import logging
+    import webbrowser
+
+    try:
+        webbrowser.open(url)
+    except Exception:
+        logging.getLogger(__name__).exception("failed to open url %r", url)
+
+
+def _link_button(parent, text: str, url: str):
+    """A clickable, underlined blue label that opens `url` on click -- a
+    lightweight stand-in for a hyperlink since ttk has no native link widget.
+    tkinter is imported lazily here (not at module scope) so importing this
+    module stays headless-safe; see the module docstring."""
+    import tkinter as tk
+
+    label = tk.Label(
+        parent,
+        text=text,
+        fg="#2563eb",
+        font=("Segoe UI", 9, "underline"),
+        cursor="hand2",
+    )
+    label.bind("<Button-1>", lambda _e: _open_url(url))
+    return label
 
 
 class EnrollCollector:
@@ -129,6 +159,50 @@ def save_email_settings(
     cfg.email.to = to
     cfg.email.use_tls = use_tls
     save_config(cfg, config_path)
+
+
+def resolve_email_settings(
+    email: str, password: str, advanced: dict | None = None
+) -> dict | None:
+    """Turn the wizard's minimal "email + password" input into kwargs for
+    save_email_settings()/send_test_email(), auto-detecting the SMTP host
+    from the address domain when possible.
+
+    - If `smtp_preset_for(email)` matches a known provider, the host/port/
+      use_tls are taken from the preset; `username` and `to` are both the
+      given email (send alerts to yourself).
+    - If no preset matches, `advanced` (a dict with "smtp_host", "port",
+      "use_tls" keys, as filled in by the wizard's Advanced/Nâng cao
+      section) is used instead. `port` must already be an int.
+    - Returns None if email/password are missing, or if there's no preset
+      and no usable `advanced` dict -- callers should prompt the user to
+      fill in the Advanced section in that case.
+    """
+    email = (email or "").strip()
+    password = password or ""
+    if not email or not password:
+        return None
+
+    preset = smtp_preset_for(email)
+    if preset is not None:
+        host, port, use_tls = preset
+    elif advanced:
+        host = (advanced.get("smtp_host") or "").strip()
+        port = advanced.get("port")
+        use_tls = advanced.get("use_tls", True)
+        if not host or not port:
+            return None
+    else:
+        return None
+
+    return {
+        "smtp_host": host,
+        "port": port,
+        "username": email,
+        "password": password,
+        "to": email,
+        "use_tls": use_tls,
+    }
 
 
 def send_test_email(cfg: "EmailConfig", password: str | None) -> None:
@@ -342,6 +416,15 @@ def run_setup_wizard() -> bool:
             for vi, en in howto:
                 self._bi(f, vi, en, wraplength=480).pack(anchor="w", pady=2)
 
+            link_row = ttk.Frame(f)
+            link_row.pack(anchor="w", pady=(4, 4))
+            _link_button(link_row, "Mở BotFather / Open BotFather", "https://t.me/BotFather").pack(
+                side="left"
+            )
+            _link_button(
+                link_row, "Lấy chat id (@userinfobot) / Get chat id", "https://t.me/userinfobot"
+            ).pack(side="left", padx=(16, 0))
+
             token_row = ttk.Frame(f)
             token_row.pack(anchor="w", fill="x", pady=(12, 4))
             ttk.Label(token_row, text="Bot token:").pack(side="left")
@@ -397,6 +480,10 @@ def run_setup_wizard() -> bool:
             for vi, en in howto:
                 self._bi(f, vi, en, wraplength=480).pack(anchor="w", pady=2)
 
+            _link_button(
+                f, "Mở trang tạo bot Zalo / Open Zalo bot console", "https://bot.zaloplatforms.com"
+            ).pack(anchor="w", pady=(4, 4))
+
             token_row = ttk.Frame(f)
             token_row.pack(anchor="w", fill="x", pady=(12, 4))
             ttk.Label(token_row, text="Bot token:").pack(side="left")
@@ -430,14 +517,50 @@ def run_setup_wizard() -> bool:
         def _build_email_tab(self, f):
             self._bi(
                 f,
-                "Gmail: bật 2-Step Verification rồi tạo App Password tại "
-                "myaccount.google.com/apppasswords",
-                "Gmail: turn on 2-Step Verification, then create an App Password at "
-                "myaccount.google.com/apppasswords",
+                "Chỉ cần nhập email + mật khẩu ứng dụng — WhoSatHere tự nhận "
+                "cấu hình SMTP cho Gmail/Outlook/Yahoo/iCloud. Gmail/Yahoo/"
+                "iCloud yêu cầu Mật khẩu ứng dụng (App Password), không phải "
+                "mật khẩu thường.",
+                "Just enter your email + app password — WhoSatHere auto-detects "
+                "SMTP settings for Gmail/Outlook/Yahoo/iCloud. Gmail/Yahoo/"
+                "iCloud require an App Password, not your regular password.",
                 wraplength=480,
-            ).pack(anchor="w", pady=(4, 8))
+            ).pack(anchor="w", pady=(4, 4))
 
-            host_row = ttk.Frame(f)
+            _link_button(
+                f,
+                "Tạo App Password cho Gmail / Create Gmail App Password",
+                "https://myaccount.google.com/apppasswords",
+            ).pack(anchor="w", pady=(0, 8))
+
+            email_row = ttk.Frame(f)
+            email_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(email_row, text="Email của bạn / Your email:").pack(side="left")
+            self._email_var = tk.StringVar()
+            ttk.Entry(email_row, textvariable=self._email_var, width=30).pack(
+                side="left", padx=(8, 0)
+            )
+
+            pw_row = ttk.Frame(f)
+            pw_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(pw_row, text="Mật khẩu ứng dụng / App password:").pack(side="left")
+            self._email_password_var = tk.StringVar()
+            ttk.Entry(pw_row, textvariable=self._email_password_var, show="*", width=26).pack(
+                side="left", padx=(8, 0)
+            )
+
+            self._email_autodetect_var = tk.StringVar(value="")
+            ttk.Label(
+                f,
+                textvariable=self._email_autodetect_var,
+                foreground="#15803d",
+                wraplength=480,
+            ).pack(anchor="w", pady=(2, 4))
+
+            self._email_advanced_visible = False
+            self._email_advanced_frame = ttk.Frame(f)
+
+            host_row = ttk.Frame(self._email_advanced_frame)
             host_row.pack(anchor="w", fill="x", pady=4)
             ttk.Label(host_row, text="SMTP host:").pack(side="left")
             self._smtp_host_var = tk.StringVar()
@@ -450,44 +573,19 @@ def run_setup_wizard() -> bool:
                 side="left", padx=(8, 0)
             )
 
-            user_row = ttk.Frame(f)
-            user_row.pack(anchor="w", fill="x", pady=4)
-            ttk.Label(user_row, text="Email đăng nhập / Login email:").pack(side="left")
-            self._email_username_var = tk.StringVar()
-            ttk.Entry(user_row, textvariable=self._email_username_var, width=26).pack(
-                side="left", padx=(8, 0)
-            )
-
-            pw_row = ttk.Frame(f)
-            pw_row.pack(anchor="w", fill="x", pady=4)
-            ttk.Label(pw_row, text="Mật khẩu / Password:").pack(side="left")
-            self._email_password_var = tk.StringVar()
-            ttk.Entry(pw_row, textvariable=self._email_password_var, show="*", width=26).pack(
-                side="left", padx=(8, 0)
-            )
-
-            to_row = ttk.Frame(f)
-            to_row.pack(anchor="w", fill="x", pady=4)
-            ttk.Label(to_row, text="Gửi tới / Send to:").pack(side="left")
-            self._email_to_var = tk.StringVar()
-            ttk.Entry(to_row, textvariable=self._email_to_var, width=26).pack(
-                side="left", padx=(8, 0)
-            )
-
-            def _prefill_to(*_args):
-                # Keep "to" in sync with the login email until the user
-                # types something of their own into the "to" field.
-                if not self._email_to_var.get():
-                    self._email_to_var.set(self._email_username_var.get())
-
-            self._email_username_var.trace_add("write", _prefill_to)
-
             self._email_use_tls_var = tk.BooleanVar(value=True)
             ttk.Checkbutton(
-                f,
+                self._email_advanced_frame,
                 text="Dùng TLS (STARTTLS) / Use TLS (STARTTLS)",
                 variable=self._email_use_tls_var,
             ).pack(anchor="w", pady=(4, 4))
+
+            self._email_advanced_toggle = ttk.Button(
+                f, text="▸ Nâng cao / Advanced", command=self._toggle_email_advanced
+            )
+            self._email_advanced_toggle.pack(anchor="w", pady=(0, 4))
+
+            self._email_var.trace_add("write", self._on_email_changed)
 
             self._email_result_var = tk.StringVar(value="")
             ttk.Label(f, textvariable=self._email_result_var, wraplength=480).pack(
@@ -563,24 +661,69 @@ def run_setup_wizard() -> bool:
                 return
             self._show_page(4)
 
-        def _email_fields(self):
+        def _set_email_advanced_visible(self, visible: bool):
+            if visible == self._email_advanced_visible:
+                return
+            self._email_advanced_visible = visible
+            if visible:
+                self._email_advanced_frame.pack(anchor="w", fill="x", pady=(0, 4))
+                self._email_advanced_toggle.configure(text="▾ Nâng cao / Advanced")
+            else:
+                self._email_advanced_frame.pack_forget()
+                self._email_advanced_toggle.configure(text="▸ Nâng cao / Advanced")
+
+        def _toggle_email_advanced(self):
+            self._set_email_advanced_visible(not self._email_advanced_visible)
+
+        def _on_email_changed(self, *_args):
+            email = self._email_var.get().strip()
+            preset = smtp_preset_for(email)
+            if preset:
+                host, port, use_tls = preset
+                self._smtp_host_var.set(host)
+                self._smtp_port_var.set(str(port))
+                self._email_use_tls_var.set(use_tls)
+                self._email_autodetect_var.set(
+                    f"✓ Tự nhận cấu hình {host} / auto-detected"
+                )
+            else:
+                self._email_autodetect_var.set("")
+                if email and "@" in email:
+                    self._set_email_advanced_visible(True)
+
+        def _email_advanced_dict(self):
             host = self._smtp_host_var.get().strip()
-            username = self._email_username_var.get().strip()
-            password = self._email_password_var.get()
-            to = self._email_to_var.get().strip()
-            use_tls = self._email_use_tls_var.get()
             try:
                 port = int(self._smtp_port_var.get().strip())
-            except ValueError:
+            except (ValueError, AttributeError):
                 port = None
-            return host, port, username, password, to, use_tls
+            return {
+                "smtp_host": host,
+                "port": port,
+                "use_tls": self._email_use_tls_var.get(),
+            }
+
+        def _resolve_email(self):
+            email = self._email_var.get().strip()
+            password = self._email_password_var.get()
+            advanced = self._email_advanced_dict() if self._email_advanced_visible else None
+            return resolve_email_settings(email, password, advanced)
+
+        def _email_unresolved_message(self):
+            email = self._email_var.get().strip()
+            password = self._email_password_var.get()
+            if not email or not password:
+                return "Điền email và mật khẩu trước / Enter email and password first"
+            return (
+                "Không rõ nhà cung cấp email — mở Nâng cao để nhập máy chủ / "
+                "Unknown provider — open Advanced"
+            )
 
         def _send_test_email(self):
-            host, port, username, password, to, use_tls = self._email_fields()
-            if not host or port is None or not username or not password or not to:
-                self._email_result_var.set(
-                    "Điền đủ thông tin SMTP trước / Fill in all SMTP fields first"
-                )
+            kwargs = self._resolve_email()
+            if kwargs is None:
+                self._email_result_var.set(self._email_unresolved_message())
+                self._set_email_advanced_visible(True)
                 return
             self._email_result_var.set("Đang gửi… / Sending…")
 
@@ -589,14 +732,14 @@ def run_setup_wizard() -> bool:
 
                 cfg = EmailConfig(
                     enabled=True,
-                    smtp_host=host,
-                    smtp_port=port,
-                    username=username,
-                    to=to,
-                    use_tls=use_tls,
+                    smtp_host=kwargs["smtp_host"],
+                    smtp_port=kwargs["port"],
+                    username=kwargs["username"],
+                    to=kwargs["to"],
+                    use_tls=kwargs["use_tls"],
                 )
                 try:
-                    send_test_email(cfg, password)
+                    send_test_email(cfg, kwargs["password"])
                     msg = "✔ Gửi thành công / Sent OK"
                 except Exception:
                     msg = (
@@ -608,14 +751,13 @@ def run_setup_wizard() -> bool:
             threading.Thread(target=worker, daemon=True).start()
 
         def _save_email(self):
-            host, port, username, password, to, use_tls = self._email_fields()
-            if not host or port is None or not username or not password or not to:
-                self._email_result_var.set(
-                    "Điền đủ thông tin SMTP trước / Fill in all SMTP fields first"
-                )
+            kwargs = self._resolve_email()
+            if kwargs is None:
+                self._email_result_var.set(self._email_unresolved_message())
+                self._set_email_advanced_visible(True)
                 return
             try:
-                save_email_settings(host, port, username, password, to, use_tls)
+                save_email_settings(**kwargs)
             except Exception:
                 log.exception("failed to save email settings")
                 self._email_result_var.set(

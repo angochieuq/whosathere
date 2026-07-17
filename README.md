@@ -134,11 +134,17 @@ WhoSatHere can send alerts over plain SMTP (stdlib `smtplib`/`email`, no
 extra dependencies) as an alternative or addition to Telegram. Store the
 SMTP password with `whosathere set-email-password <PASSWORD>` (Windows
 Credential Manager — never written to `config.yaml`), then set `email.*` in
-the config as above. If you use Gmail, you'll need an **App Password**
-rather than your normal account password: turn on 2-Step Verification, then
-create one at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-The setup wizard's Email tab does all of this for you, including a "send
-test" button.
+the config as above. If you use Gmail, Outlook, Yahoo, or iCloud, you'll
+need an **App Password** rather than your normal account password (turn on
+2-Step Verification first). The setup wizard's Email tab auto-detects the
+SMTP settings for common providers (Gmail, Outlook/Hotmail/Live,
+Office365, Yahoo, iCloud, Zoho, Fastmail) from the domain of the address you
+type, so you only enter your email + app password — an **Advanced /
+Nâng cao** section (shown automatically for unrecognized domains) lets you
+type the SMTP host/port/TLS manually for anything else. The wizard also has
+one-click buttons to open the Gmail App Password page, BotFather, the
+@userinfobot chat-id lookup, and the Zalo bot console, plus a "send test"
+button on each tab.
 
 ## Privacy & Ethics
 

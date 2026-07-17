@@ -3,7 +3,7 @@ import pytest
 
 from whosathere.config import EmailConfig
 from whosathere.notify.base import Alert, Dispatcher
-from whosathere.notify.email import EmailNotifier
+from whosathere.notify.email import EmailNotifier, smtp_preset_for
 from whosathere.notify.telegram import TelegramNotifier
 from whosathere.notify.webhook import WebhookNotifier
 from whosathere.notify.zalo import ZaloNotifier
@@ -195,3 +195,35 @@ def test_email_send_failure_redacts_password(monkeypatch):
     with pytest.raises(RuntimeError) as excinfo:
         EmailNotifier(_email_cfg(), "hunter2").send(Alert("t", "b", None))
     assert "hunter2" not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "email, expected",
+    [
+        ("someone@gmail.com", ("smtp.gmail.com", 587, True)),
+        ("someone@googlemail.com", ("smtp.gmail.com", 587, True)),
+        ("someone@outlook.com", ("smtp-mail.outlook.com", 587, True)),
+        ("someone@hotmail.com", ("smtp-mail.outlook.com", 587, True)),
+        ("someone@live.com", ("smtp-mail.outlook.com", 587, True)),
+        ("someone@office365.com", ("smtp.office365.com", 587, True)),
+        ("someone@yahoo.com", ("smtp.mail.yahoo.com", 587, True)),
+        ("someone@icloud.com", ("smtp.mail.me.com", 587, True)),
+        ("someone@me.com", ("smtp.mail.me.com", 587, True)),
+        ("someone@zoho.com", ("smtp.zoho.com", 587, True)),
+        ("someone@fastmail.com", ("smtp.fastmail.com", 587, True)),
+    ],
+)
+def test_smtp_preset_for_known_providers(email, expected):
+    assert smtp_preset_for(email) == expected
+
+
+def test_smtp_preset_for_unknown_domain_returns_none():
+    assert smtp_preset_for("someone@company.com") is None
+
+
+def test_smtp_preset_for_malformed_address_returns_none():
+    assert smtp_preset_for("not-an-email") is None
+
+
+def test_smtp_preset_for_is_case_insensitive():
+    assert smtp_preset_for("SOMEONE@GMAIL.COM") == ("smtp.gmail.com", 587, True)

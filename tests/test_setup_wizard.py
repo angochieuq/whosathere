@@ -3,6 +3,7 @@ import pytest
 
 from whosathere.app.setup_wizard import (
     EnrollCollector,
+    resolve_email_settings,
     save_email_settings,
     save_telegram_settings,
     save_zalo_settings,
@@ -250,6 +251,78 @@ def test_send_test_email_failure_never_leaks_password(monkeypatch):
     with pytest.raises(RuntimeError) as excinfo:
         send_test_email(cfg, "SECRETPW")
     assert "SECRETPW" not in str(excinfo.value)
+
+
+def test_resolve_email_settings_uses_preset_for_known_provider():
+    kwargs = resolve_email_settings("me@gmail.com", "app-password")
+    assert kwargs == {
+        "smtp_host": "smtp.gmail.com",
+        "port": 587,
+        "username": "me@gmail.com",
+        "password": "app-password",
+        "to": "me@gmail.com",
+        "use_tls": True,
+    }
+
+
+def test_resolve_email_settings_preset_ignores_advanced_dict():
+    """A known provider always wins over stale/leftover advanced fields."""
+    kwargs = resolve_email_settings(
+        "me@gmail.com",
+        "app-password",
+        advanced={"smtp_host": "smtp.stale.example", "port": 25, "use_tls": False},
+    )
+    assert kwargs["smtp_host"] == "smtp.gmail.com"
+    assert kwargs["port"] == 587
+    assert kwargs["use_tls"] is True
+
+
+def test_resolve_email_settings_unknown_domain_uses_advanced():
+    kwargs = resolve_email_settings(
+        "me@company.com",
+        "pw",
+        advanced={"smtp_host": "smtp.company.com", "port": 465, "use_tls": False},
+    )
+    assert kwargs == {
+        "smtp_host": "smtp.company.com",
+        "port": 465,
+        "username": "me@company.com",
+        "password": "pw",
+        "to": "me@company.com",
+        "use_tls": False,
+    }
+
+
+def test_resolve_email_settings_unknown_domain_without_advanced_returns_none():
+    assert resolve_email_settings("me@company.com", "pw") is None
+    assert resolve_email_settings("me@company.com", "pw", advanced={}) is None
+
+
+def test_resolve_email_settings_unknown_domain_incomplete_advanced_returns_none():
+    assert (
+        resolve_email_settings(
+            "me@company.com", "pw", advanced={"smtp_host": "", "port": 465}
+        )
+        is None
+    )
+    assert (
+        resolve_email_settings(
+            "me@company.com", "pw", advanced={"smtp_host": "smtp.company.com", "port": None}
+        )
+        is None
+    )
+
+
+def test_resolve_email_settings_missing_email_or_password_returns_none():
+    assert resolve_email_settings("", "pw") is None
+    assert resolve_email_settings("me@gmail.com", "") is None
+    assert resolve_email_settings("   ", "pw") is None
+
+
+def test_resolve_email_settings_strips_email_whitespace():
+    kwargs = resolve_email_settings("  me@gmail.com  ", "pw")
+    assert kwargs["username"] == "me@gmail.com"
+    assert kwargs["to"] == "me@gmail.com"
 
 
 def test_setup_wizard_module_does_not_import_tkinter():

@@ -9,6 +9,28 @@ from whosathere.notify.base import Alert
 SERVICE = "whosathere"
 PASSWORD_USER = "email_password"
 
+SMTP_PRESETS = {
+    "gmail.com": ("smtp.gmail.com", 587, True),
+    "googlemail.com": ("smtp.gmail.com", 587, True),
+    "outlook.com": ("smtp-mail.outlook.com", 587, True),
+    "hotmail.com": ("smtp-mail.outlook.com", 587, True),
+    "live.com": ("smtp-mail.outlook.com", 587, True),
+    "office365.com": ("smtp.office365.com", 587, True),
+    "yahoo.com": ("smtp.mail.yahoo.com", 587, True),
+    "icloud.com": ("smtp.mail.me.com", 587, True),
+    "me.com": ("smtp.mail.me.com", 587, True),
+    "zoho.com": ("smtp.zoho.com", 587, True),
+    "fastmail.com": ("smtp.fastmail.com", 587, True),
+}
+
+
+def smtp_preset_for(email: str) -> tuple[str, int, bool] | None:
+    """Return (smtp_host, smtp_port, use_tls) inferred from the address domain, or None if unknown."""
+    if "@" not in email:
+        return None
+    domain = email.rsplit("@", 1)[1].strip().lower()
+    return SMTP_PRESETS.get(domain)
+
 
 def get_email_password() -> str | None:
     return keyring.get_password(SERVICE, PASSWORD_USER)

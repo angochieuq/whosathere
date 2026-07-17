@@ -136,11 +136,16 @@ trong Python, không cần thêm thư viện) như một lựa chọn thay thế
 sung cho Telegram. Lưu mật khẩu SMTP bằng lệnh
 `whosathere set-email-password <MẬT_KHẨU>` (Windows Credential Manager —
 không bao giờ ghi vào `config.yaml`), sau đó thiết lập các trường `email.*`
-trong config như bảng trên. Nếu dùng Gmail, bạn cần **App Password** thay vì
-mật khẩu tài khoản thông thường: bật 2-Step Verification rồi tạo App
-Password tại [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-Tab Email trong wizard thiết lập sẽ làm giúp bạn toàn bộ việc này, kể cả nút
-"gửi thử".
+trong config như bảng trên. Nếu dùng Gmail, Outlook, Yahoo, hoặc iCloud, bạn
+cần **App Password** thay vì mật khẩu tài khoản thông thường (bật 2-Step
+Verification trước). Tab Email trong wizard thiết lập tự nhận diện cấu hình
+SMTP cho các nhà cung cấp phổ biến (Gmail, Outlook/Hotmail/Live, Office365,
+Yahoo, iCloud, Zoho, Fastmail) dựa trên tên miền của địa chỉ email bạn nhập,
+nên bạn chỉ cần điền email + mật khẩu ứng dụng — mục **Nâng cao / Advanced**
+(tự động hiện ra nếu không nhận diện được nhà cung cấp) cho phép bạn tự điền
+host/port/TLS cho các trường hợp khác. Wizard cũng có sẵn các nút bấm mở
+nhanh trang tạo App Password của Gmail, BotFather, @userinfobot (lấy chat
+id), và trang tạo bot Zalo, cùng với nút "gửi thử" trên mỗi tab.
 
 ## Riêng tư & Đạo đức
 

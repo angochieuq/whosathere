@@ -2,9 +2,9 @@
 
 Automated unit tests (`pytest`) cover the policy state machine, motion gate,
 notifier retry logic, and config validation with fixtures and mocks. They do
-not exercise a real webcam, a real Windows lock/unlock session, or a real
-Telegram bot. Before a release, walk through this checklist on a real Windows
-machine with a working webcam.
+not exercise a real webcam, a real Windows lock/unlock session, a real
+Telegram bot, or a real web browser being launched. Before a release, walk
+through this checklist on a real Windows machine with a working webcam.
 
 ## Prerequisites
 
@@ -23,8 +23,10 @@ The wizard (`src/whosathere/app/setup_wizard.py`) is the primary onboarding
 path for non-technical users double-clicking the packaged `.exe`. It has no
 automated GUI test coverage (only its extracted logic --
 `EnrollCollector`/`save_telegram_settings`/`send_test_telegram`/
-`save_zalo_settings`/`send_test_zalo`/`save_email_settings`/`send_test_email`
--- is unit tested), so walk through it manually before a release:
+`save_zalo_settings`/`send_test_zalo`/`save_email_settings`/`send_test_email`/
+`resolve_email_settings` (and `smtp_preset_for` in
+`src/whosathere/notify/email.py`, which it wraps) -- is unit tested), so
+walk through it manually before a release:
 
 - [ ] Delete `%LOCALAPPDATA%\WhoSatHere\owners.npz` (and back up first if you
       care about your existing enrollment).
@@ -54,37 +56,60 @@ automated GUI test coverage (only its extracted logic --
       and click **Retry**: the live preview resumes.
 - [ ] Click **Next** to page 3 (Alerts, optional): the page has three tabs,
       **Telegram**, **Zalo**, and **Email**.
-- [ ] Telegram tab: paste a bot token and chat id, click **Gửi thử / Send
-      test** — expect a ✔ result and the test message to arrive in
-      Telegram. Try an invalid token: expect a generic "Không gửi được —
-      kiểm tra token/chat id" message with **no** raw exception text or
-      token shown anywhere.
+- [ ] Telegram tab: click **Mở BotFather / Open BotFather** — expect the
+      default browser to open `https://t.me/BotFather`. Click **Lấy chat id
+      (@userinfobot) / Get chat id** — expect it to open
+      `https://t.me/userinfobot`. Then paste a bot token and chat id, click
+      **Gửi thử / Send test** — expect a ✔ result and the test message to
+      arrive in Telegram. Try an invalid token: expect a generic "Không gửi
+      được — kiểm tra token/chat id" message with **no** raw exception text
+      or token shown anywhere.
 - [ ] Click **Lưu / Save** on the Telegram tab — expect it to advance to
       page 4. Confirm `config.yaml` now has `telegram.enabled: true` and the
       chat id, and that the token itself is **not** in `config.yaml` (it
       went to the OS credential manager).
-- [ ] Zalo tab: create a bot at bot.zaloplatforms.com, message it once from
-      your phone, paste the token and chat id, click **Gửi thử / Send
-      test** — expect a ✔ result and the test message to arrive in Zalo (as
-      text; Zalo's Bot API can't take raw photo bytes so it's text-only by
-      design). Try an invalid token: expect the same generic "Không gửi
-      được — kiểm tra token/chat id" message with **no** raw exception text
-      or token shown anywhere.
+- [ ] Zalo tab: click **Mở trang tạo bot Zalo / Open Zalo bot console** —
+      expect the default browser to open `https://bot.zaloplatforms.com`.
+      Create a bot there, message it once from your phone, paste the token
+      and chat id, click **Gửi thử / Send test** — expect a ✔ result and the
+      test message to arrive in Zalo (as text; Zalo's Bot API can't take raw
+      photo bytes so it's text-only by design). Try an invalid token: expect
+      the same generic "Không gửi được — kiểm tra token/chat id" message
+      with **no** raw exception text or token shown anywhere.
 - [ ] Click **Lưu / Save** on the Zalo tab — expect it to advance to page 4.
       Confirm `config.yaml` now has `zalo.enabled: true` and the chat id,
       and that the token itself is **not** in `config.yaml` (it went to the
       OS credential manager).
-- [ ] Email tab: configure a real SMTP account (e.g. a Gmail address with an
-      App Password — see the on-screen hint), fill in host/port/login
-      email/password/send-to, click **Gửi thử / Send test** — expect a ✔
+- [ ] Email tab, auto-detect: type a Gmail address (e.g.
+      `you@gmail.com`) into **Email của bạn / Your email** — expect the
+      **Nâng cao / Advanced** section to stay collapsed and a green
+      "✓ Tự nhận cấu hình smtp.gmail.com / auto-detected" label to appear
+      immediately (no need to type anything into host/port). Try an
+      Outlook/Yahoo/iCloud address too and confirm each auto-detects its own
+      host.
+- [ ] Email tab, unknown provider: clear the email field and type an address
+      at a domain not in the preset list (e.g. `you@company.com`) — expect
+      the green auto-detect label to disappear and the **Nâng cao /
+      Advanced** section (SMTP host/port/TLS fields) to expand
+      automatically so you can fill them in by hand. Click **Gửi thử / Send
+      test** with Advanced still empty — expect the inline error "Không rõ
+      nhà cung cấp email — mở Nâng cao để nhập máy chủ / Unknown provider —
+      open Advanced".
+- [ ] Email tab, App Password link: click **Tạo App Password cho Gmail /
+      Create Gmail App Password** — expect the default browser to open
+      `https://myaccount.google.com/apppasswords`.
+- [ ] Email tab, send/save: with a real account configured (Gmail App
+      Password recommended), enter email + app password (or fill Advanced
+      for an unknown provider), click **Gửi thử / Send test** — expect a ✔
       result and a real email to arrive with subject **"WhoSatHere"**
       shortly after. Try a wrong password: expect a generic "Không gửi được
       — kiểm tra thông tin SMTP" message with **no** raw exception text or
       password shown anywhere.
 - [ ] Click **Lưu / Save** on the Email tab — expect it to advance to page
       4. Confirm `config.yaml` now has `email.enabled: true` plus the
-      host/port/username/to/use_tls fields, and that the password itself is
-      **not** in `config.yaml` (it went to the OS credential manager).
+      host/port/username/to/use_tls fields (username and to both equal to
+      the email you typed), and that the password itself is **not** in
+      `config.yaml` (it went to the OS credential manager).
 - [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip Telegram,
       Zalo, and Email entirely and still reach page 4.
 - [ ] Page 4 (Done): read the tray color legend, optionally check **Start
