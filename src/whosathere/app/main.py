@@ -1,4 +1,5 @@
 import argparse
+import logging
 import sys
 import time
 
@@ -27,14 +28,17 @@ def cmd_set_token(token: str) -> int:
 
 
 def cmd_calibrate() -> int:
-    import numpy as np
-
     from whosathere.capture.camera import Camera
-    from whosathere.enroll.store import OwnerStore
+    from whosathere.enroll.store import NoOwnersError, OwnerStore
     from whosathere.vision.face import FaceMatcher, FacePipeline
 
     cfg = load_config()
-    matcher = FaceMatcher(OwnerStore(app_data_dir() / "owners.npz").load_all(), cfg.match_threshold)
+    try:
+        owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
+    except NoOwnersError as e:
+        print(f"error: {e} - no enrolled owners - run: whosathere enroll", file=sys.stderr)
+        return 1
+    matcher = FaceMatcher(owners, cfg.match_threshold)
     camera, pipeline = Camera(), FacePipeline()
     print("Look at the camera. Ctrl+C to stop. / Nhin vao camera. Ctrl+C de dung.")
     try:
@@ -51,10 +55,12 @@ def cmd_calibrate() -> int:
 
 
 def cmd_run() -> int:
+    logging.basicConfig(level=logging.INFO)
+    log = logging.getLogger(__name__)
+
     from whosathere.app.agent import Agent
     from whosathere.app.tray import Tray
     from whosathere.capture.camera import Camera
-    from whosathere.config import Config
     from whosathere.enroll.store import NoOwnersError, OwnerStore
     from whosathere.incident.recorder import IncidentRecorder
     from whosathere.notify.base import Dispatcher
@@ -74,11 +80,19 @@ def cmd_run() -> int:
 
     notifiers = []
     if cfg.telegram.enabled:
-        token = get_telegram_token()
+        try:
+            token = get_telegram_token()
+        except Exception:
+            log.exception("failed to read telegram token from keyring")
+            token = None
         if token:
             notifiers.append(TelegramNotifier(cfg.telegram.chat_id, token))
         else:
-            print("warning: telegram enabled but no token; run: whosathere set-telegram-token <TOKEN>", file=sys.stderr)
+            print(
+                "warning: telegram enabled but no token (keyring may be unavailable); "
+                "run: whosathere set-telegram-token <TOKEN>",
+                file=sys.stderr,
+            )
     if cfg.webhook_url:
         notifiers.append(WebhookNotifier(cfg.webhook_url))
 
@@ -107,10 +121,25 @@ def cmd_run() -> int:
     tray.run_detached()
 
     while running:
-        agent.step()
+        try:
+            agent.step()
+        except Exception:
+            log.exception("agent step failed")
         tray.refresh(agent.policy.state is not State.DISARMED)
         time.sleep(cfg.frame_interval_s)
     trigger.stop()
+    return 0
+
+
+def cmd_autostart(action: str) -> int:
+    from whosathere.app.autostart import disable_autostart, enable_autostart
+
+    if action == "on":
+        enable_autostart()
+        print("autostart enabled - WhoSatHere will start with Windows")
+    else:
+        disable_autostart()
+        print("autostart disabled")
     return 0
 
 
@@ -123,6 +152,8 @@ def main() -> int:
     t = sub.add_parser("set-telegram-token")
     t.add_argument("token")
     sub.add_parser("calibrate")
+    a = sub.add_parser("autostart")
+    a.add_argument("action", choices=["on", "off"])
     args = p.parse_args()
     if args.cmd == "run":
         return cmd_run()
@@ -132,6 +163,8 @@ def main() -> int:
         return cmd_set_token(args.token)
     if args.cmd == "calibrate":
         return cmd_calibrate()
+    if args.cmd == "autostart":
+        return cmd_autostart(args.action)
     return 2
 
 

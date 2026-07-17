@@ -1,7 +1,10 @@
+import logging
 import threading
 
 import pystray
 from PIL import Image, ImageDraw
+
+log = logging.getLogger(__name__)
 
 
 def _icon_image(armed: bool) -> Image.Image:
@@ -24,6 +27,11 @@ class Tray:
                 pystray.MenuItem("Arm now / Bật canh", lambda: self._agent.arm()),
                 pystray.MenuItem("Disarm / Tắt canh", lambda: self._agent.disarm()),
                 pystray.MenuItem("Open incidents / Mở log", self._open_incidents),
+                pystray.MenuItem(
+                    "Start with Windows / Khởi động cùng Windows",
+                    self._toggle_autostart,
+                    checked=lambda item: self._autostart_enabled(),
+                ),
                 pystray.MenuItem("Quit / Thoát", self._quit),
             ),
         )
@@ -32,6 +40,37 @@ class Tray:
         import os
 
         os.startfile(self._incidents_dir)  # noqa: S606 - local dir, user action
+
+    def _autostart_enabled(self) -> bool:
+        try:
+            import sys
+
+            if sys.platform != "win32":
+                return False
+            import winreg
+
+            from whosathere.app.autostart import RUN_KEY, VALUE
+
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as k:
+                    winreg.QueryValueEx(k, VALUE)
+                    return True
+            except FileNotFoundError:
+                return False
+        except Exception:
+            log.exception("failed to read autostart registry state")
+            return False
+
+    def _toggle_autostart(self):
+        try:
+            from whosathere.app.autostart import disable_autostart, enable_autostart
+
+            if self._autostart_enabled():
+                disable_autostart()
+            else:
+                enable_autostart()
+        except Exception:
+            log.exception("failed to toggle autostart")
 
     def _quit(self):
         self._icon.stop()

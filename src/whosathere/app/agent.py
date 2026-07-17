@@ -1,3 +1,4 @@
+import threading
 import time
 from typing import Callable
 
@@ -41,34 +42,40 @@ class Agent:
         self._incident_mode = "webcam"
         self._last_screenshot: float | None = None
         self._alert_sent = False
+        self._lock = threading.RLock()
 
     # -- external events ----------------------------------------------------
     def on_lock(self) -> None:
-        self._execute(self.policy.on_lock())
+        with self._lock:
+            self._execute(self.policy.on_lock())
 
     def on_unlock(self) -> None:
-        self._execute(self.policy.on_unlock())
+        with self._lock:
+            self._execute(self.policy.on_unlock())
 
     def arm(self) -> None:
-        self._execute(self.policy.on_manual_arm())
+        with self._lock:
+            self._execute(self.policy.on_manual_arm())
 
     def disarm(self) -> None:
-        self._execute(self.policy.on_manual_disarm())
+        with self._lock:
+            self._execute(self.policy.on_manual_disarm())
 
     # -- main loop iteration -------------------------------------------------
     def step(self) -> None:
-        self._execute(self.policy.tick())
-        if self.policy.state is State.DISARMED:
-            return
-        frame = self._camera.read()
-        if frame is None:
-            self._camera_lost()
-            return
-        if self._gate.changed(frame):
-            obs = self._observe(frame)
-            self._execute(self.policy.on_observation(obs))
-        if self.policy.state is State.INCIDENT and self.current_incident:
-            self._record(frame)
+        with self._lock:
+            self._execute(self.policy.tick())
+            if self.policy.state is State.DISARMED:
+                return
+            frame = self._camera.read()
+            if frame is None:
+                self._camera_lost()
+                return
+            if self._gate.changed(frame):
+                obs = self._observe(frame)
+                self._execute(self.policy.on_observation(obs))
+            if self.policy.state is State.INCIDENT and self.current_incident:
+                self._record(frame)
 
     def _observe(self, frame: np.ndarray) -> Observation:
         embs = self._pipeline.embeddings(frame)

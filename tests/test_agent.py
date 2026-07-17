@@ -162,3 +162,31 @@ def test_new_incident_screenshots_immediately_after_previous(tmp_path):
     second_dir = agent.current_incident.dir
     assert second_dir != first_dir
     assert any(f.suffix == ".png" for f in second_dir.iterdir())
+
+
+def test_concurrent_disarm_during_steps_does_not_crash(tmp_path):
+    import threading
+
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    stop = threading.Event()
+
+    def hammer():
+        while not stop.is_set():
+            agent.disarm()
+            agent.arm()
+
+    t = threading.Thread(target=hammer, daemon=True)
+    t.start()
+    try:
+        for _ in range(200):
+            agent.step()
+            clock.t += 2
+    finally:
+        stop.set()
+        t.join(timeout=5)
+    # no assertion needed beyond "no exception"; sanity: state is a valid State
+    from whosathere.policy.engine import State
+
+    assert agent.policy.state in State
