@@ -125,7 +125,7 @@ def cmd_run() -> int:
             agent.step()
         except Exception:
             log.exception("agent step failed")
-        tray.refresh(agent.policy.state is not State.DISARMED)
+        tray.refresh(agent.policy.state is not State.DISARMED, agent.camera_ok)
         time.sleep(cfg.frame_interval_s)
     trigger.stop()
     return 0

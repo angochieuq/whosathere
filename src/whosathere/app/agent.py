@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 from typing import Callable
@@ -10,6 +11,8 @@ from whosathere.config import Config
 from whosathere.incident.recorder import Incident, IncidentRecorder
 from whosathere.notify.base import Alert, Dispatcher
 from whosathere.policy.engine import Action, Observation, PolicyEngine, State
+
+log = logging.getLogger(__name__)
 
 
 class Agent:
@@ -39,6 +42,7 @@ class Agent:
         self._window = window_fn
         self._clock = clock
         self.current_incident: Incident | None = None
+        self.camera_ok: bool = True
         self._incident_mode = "webcam"
         self._last_screenshot: float | None = None
         self._alert_sent = False
@@ -69,8 +73,14 @@ class Agent:
                 return
             frame = self._camera.read()
             if frame is None:
+                if self.camera_ok:
+                    self.camera_ok = False
+                    log.warning("camera unavailable")
                 self._camera_lost()
                 return
+            if not self.camera_ok:
+                self.camera_ok = True
+                log.info("camera recovered")
             if self._gate.changed(frame):
                 obs = self._observe(frame)
                 self._execute(self.policy.on_observation(obs))

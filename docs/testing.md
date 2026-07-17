@@ -102,11 +102,19 @@ whosathere run
 
 - [ ] Cover the webcam (physical cover, tape, or unplug a USB camera) and
       lock the session.
-- [ ] **Expect:** WhoSatHere does not crash; it logs a camera error/backoff
-      and the tray icon reflects a degraded/warning state rather than
-      silently hanging.
-- [ ] Uncover the camera and confirm normal operation resumes (owner unlock
-      still disarms silently, per step 5).
+- [ ] **Expect:** WhoSatHere does not crash. The console log prints a
+      `camera unavailable` warning the first time a frame read fails, and the
+      tray icon turns **yellow** while the camera is unavailable (this
+      overrides the red/green armed/disarmed color).
+- [ ] **Expect:** if an incident was already open when the camera was lost, a
+      `camera_lost` event is appended to that incident's `timeline.jsonl`.
+- [ ] **Expect:** the camera is retried with exponential backoff (starting at
+      1s, doubling up to a 30s cap) rather than being polled continuously or
+      given up on permanently.
+- [ ] Uncover the camera and confirm normal operation resumes: the console
+      log prints a `camera recovered` info message, the tray icon returns to
+      red/green reflecting the armed state, and owner unlock still disarms
+      silently (per step 5).
 
 ## 8. Tray menu sanity
 

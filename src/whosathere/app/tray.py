@@ -7,10 +7,16 @@ from PIL import Image, ImageDraw
 log = logging.getLogger(__name__)
 
 
-def _icon_image(armed: bool) -> Image.Image:
+def _icon_image(armed: bool, camera_ok: bool = True) -> Image.Image:
     img = Image.new("RGB", (64, 64), (30, 30, 30))
     d = ImageDraw.Draw(img)
-    d.ellipse((12, 12, 52, 52), fill=(220, 60, 60) if armed else (90, 200, 90))
+    if not camera_ok:
+        color = (230, 180, 40)
+    elif armed:
+        color = (220, 60, 60)
+    else:
+        color = (90, 200, 90)
+    d.ellipse((12, 12, 52, 52), fill=color)
     return img
 
 
@@ -76,8 +82,8 @@ class Tray:
         self._icon.stop()
         self._on_quit()
 
-    def refresh(self, armed: bool):
-        self._icon.icon = _icon_image(armed)
+    def refresh(self, armed: bool, camera_ok: bool = True):
+        self._icon.icon = _icon_image(armed, camera_ok)
 
     def run_detached(self):
         threading.Thread(target=self._icon.run, daemon=True, name="tray").start()

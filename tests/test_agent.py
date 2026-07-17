@@ -164,6 +164,25 @@ def test_new_incident_screenshots_immediately_after_previous(tmp_path):
     assert any(f.suffix == ".png" for f in second_dir.iterdir())
 
 
+def test_camera_loss_sets_camera_ok_false_and_recovers(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    assert agent.camera_ok is True
+    agent._camera.frame = None
+    agent.step()
+    assert agent.camera_ok is False
+    agent._camera.frame = np.zeros((48, 64, 3), np.uint8)
+    agent.step()
+    assert agent.camera_ok is True
+
+
+def test_camera_loss_while_disarmed_keeps_camera_ok(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent._camera.frame = None
+    agent.step()  # DISARMED -> step returns before reading camera
+    assert agent.camera_ok is True
+
+
 def test_concurrent_disarm_during_steps_does_not_crash(tmp_path):
     import threading
 
