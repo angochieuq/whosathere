@@ -11,10 +11,18 @@ ever happens from inside run_setup_wizard()/run_faces_manager() -- never at
 module load time -- so headless CI (which imports whosathere.app.setup_wizard
 and whosathere.app.faces_gui directly for their non-GUI helpers) never
 touches a display.
+
+Threading model: opening a webcam with the MSMF backend can block for
+several seconds on Windows, so ALL camera work (open, read, reopen/backoff)
+lives in a dedicated _CameraWorker thread. The Tk main thread only renders
+the worker's latest frame every 50ms -- it never calls into cv2.VideoCapture,
+which is what previously froze the window ("Not Responding") the moment the
+enroll page appeared.
 """
 
 import logging
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -22,7 +30,7 @@ from whosathere.app.setup_wizard import SHOTS, EnrollCollector
 
 log = logging.getLogger(__name__)
 
-CAMERA_ERROR_ATTEMPTS = 60  # ~3s at 50ms tick before showing "camera unavailable"
+CAMERA_ERROR_AFTER_S = 6.0  # no frame for this long -> show the error/help UI
 PREVIEW_SIZE = (360, 270)
 
 CAMERA_ERROR_TEXT = (
@@ -31,6 +39,46 @@ CAMERA_ERROR_TEXT = (
     "Could not open the camera. Check: (1) no other app is using the camera, "
     "(2) Windows Settings > Privacy > Camera > allow desktop apps."
 )
+
+
+class _CameraWorker(threading.Thread):
+    """Owns the Camera object entirely; the UI thread only reads
+    `latest_frame`/`last_frame_at` (single reference/float assignments --
+    safe under the GIL)."""
+
+    def __init__(self):
+        super().__init__(daemon=True, name="enroll-camera")
+        self.latest_frame = None
+        self.last_frame_at = 0.0
+        self._stop_event = threading.Event()
+        self._reset_event = threading.Event()
+
+    def run(self):
+        from whosathere.capture.camera import Camera
+
+        camera = Camera()
+        try:
+            while not self._stop_event.is_set():
+                if self._reset_event.is_set():
+                    self._reset_event.clear()
+                    camera.close()
+                frame = camera.read()
+                if frame is not None:
+                    self.latest_frame = frame
+                    self.last_frame_at = time.monotonic()
+                    time.sleep(0.05)
+                else:
+                    # Camera.read() has its own reopen backoff; just idle a bit.
+                    time.sleep(0.2)
+        finally:
+            camera.close()
+
+    def stop(self):
+        self._stop_event.set()
+
+    def reset(self):
+        """Force-close and reopen the camera on the worker thread."""
+        self._reset_event.set()
 
 
 class EnrollPanel(ttk.Frame):
@@ -64,10 +112,11 @@ class EnrollPanel(ttk.Frame):
         self._pipeline_error: Exception | None = None
         self._pipeline_loading = False
 
-        self._camera = None
-        self._camera_attempts = 0
+        self._worker: _CameraWorker | None = None
+        self._entered_at = 0.0
         self._camera_error_shown = False
         self._preview_photo = None
+        self._last_rendered = None
         self._latest_frame = None
         self._collector = None
         self._scanning = False
@@ -115,23 +164,25 @@ class EnrollPanel(ttk.Frame):
     # ---------- lifecycle ----------
 
     def enter(self) -> None:
-        """Call when the panel becomes visible: opens the camera, starts the
+        """Call when the panel becomes visible: starts the camera worker and
         preview loop, and kicks off the (lazy, background) model load if it
-        hasn't started yet."""
+        hasn't started yet. Never blocks the Tk thread."""
         self._active = True
-        self._camera_attempts = 0
+        self._entered_at = time.monotonic()
         self._camera_error_shown = False
         self._camera_error_label.configure(text="")
         self._error_buttons.pack_forget()
         self._retry_button.pack_forget()
         self._privacy_button.pack_forget()
+        self._preview_label.configure(
+            text="Đang mở camera… / Opening camera…", image=""
+        )
         if not self._pipeline_loading and self._pipeline is None and self._pipeline_error is None:
             self._pipeline_loading = True
             threading.Thread(target=self._load_pipeline, daemon=True).start()
-        if self._camera is None:
-            from whosathere.capture.camera import Camera
-
-            self._camera = Camera()
+        if self._worker is None or not self._worker.is_alive():
+            self._worker = _CameraWorker()
+            self._worker.start()
         if self._pipeline is not None and not self._scanning and not self._done:
             self._start_button.state(["!disabled"])
             self._start_button.configure(text="Bắt đầu quét / Start scan")
@@ -139,7 +190,7 @@ class EnrollPanel(ttk.Frame):
 
     def leave(self) -> None:
         """Call when the panel is hidden or the window is closing: stops the
-        preview loop and releases the camera."""
+        preview loop and the camera worker (which releases the camera)."""
         self._active = False
         self._scanning = False
         if self._preview_after_id is not None:
@@ -148,12 +199,9 @@ class EnrollPanel(ttk.Frame):
             except Exception:
                 pass
             self._preview_after_id = None
-        if self._camera is not None:
-            try:
-                self._camera.close()
-            except Exception:
-                log.exception("failed to close camera")
-            self._camera = None
+        if self._worker is not None:
+            self._worker.stop()
+            self._worker = None
 
     # ---------- model load ----------
 
@@ -182,27 +230,29 @@ class EnrollPanel(ttk.Frame):
     # ---------- camera preview ----------
 
     def _tick_preview(self):
-        if not self._active or self._camera is None:
+        if not self._active or self._worker is None:
             return
         # Belt-and-suspenders for pipeline readiness: `_load_pipeline` (a
         # background thread) schedules `_on_pipeline_ready` via
-        # `root.after(0, ...)` as soon as the model finishes loading, but a
-        # Tk `after()` call made from a non-Tk thread is not guaranteed to be
-        # serviced promptly (Tk is not thread-safe). This tick already runs
+        # `root.after(0, ...)`, but a Tk `after()` call made from a non-Tk
+        # thread is not guaranteed to be serviced promptly. This tick runs
         # reliably on the Tk main thread every 50ms while the panel is
-        # active, so use it to catch up if that cross-thread callback was
-        # ever missed -- `_on_pipeline_ready` is idempotent, so calling it
-        # repeatedly is harmless.
+        # active; `_on_pipeline_ready` is idempotent.
         if self._pipeline is not None and not self._scanning and not self._done:
             self._on_pipeline_ready()
-        frame = self._camera.read()
-        if frame is not None:
-            self._camera_attempts = 0
+        frame = self._worker.latest_frame
+        if frame is not None and frame is not self._last_rendered:
+            self._last_rendered = frame
             self._latest_frame = frame
+            if self._camera_error_shown:
+                # camera came back (e.g. after the user fixed the privacy toggle)
+                self._camera_error_shown = False
+                self._camera_error_label.configure(text="")
+                self._error_buttons.pack_forget()
             self._render_preview(frame)
-        else:
-            self._camera_attempts += 1
-            if self._camera_attempts > CAMERA_ERROR_ATTEMPTS and not self._camera_error_shown:
+        elif frame is None:
+            waited = time.monotonic() - self._entered_at
+            if waited > CAMERA_ERROR_AFTER_S and not self._camera_error_shown:
                 self._show_camera_error()
         self._preview_after_id = self.root.after(50, self._tick_preview)
 
@@ -218,6 +268,7 @@ class EnrollPanel(ttk.Frame):
 
     def _show_camera_error(self):
         self._camera_error_shown = True
+        self._preview_label.configure(text="", image="")
         self._camera_error_label.configure(text=CAMERA_ERROR_TEXT)
         self._error_buttons.pack(anchor="w", pady=4)
         self._retry_button.pack(side="left")
@@ -232,19 +283,16 @@ class EnrollPanel(ttk.Frame):
             log.exception("failed to open camera privacy settings")
 
     def _retry_camera(self):
-        self._camera_attempts = 0
+        self._entered_at = time.monotonic()
         self._camera_error_shown = False
         self._camera_error_label.configure(text="")
         self._error_buttons.pack_forget()
-        if self._camera is not None:
-            try:
-                self._camera.close()
-            except Exception:
-                pass
-        from whosathere.capture.camera import Camera
-
-        self._camera = Camera()
-        self._tick_preview()
+        self._preview_label.configure(text="Đang mở camera… / Opening camera…", image="")
+        if self._worker is not None and self._worker.is_alive():
+            self._worker.reset()
+        else:
+            self._worker = _CameraWorker()
+            self._worker.start()
 
     # ---------- scan ----------
 
@@ -267,6 +315,8 @@ class EnrollPanel(ttk.Frame):
                 last_seen = frame
                 n = collector.feed(frame)
                 self.root.after(0, lambda n=n: self._progress_var.set(f"{n}/{self._shots}…"))
+            else:
+                time.sleep(0.03)  # wait for a fresh frame without burning a core
         if not self._scanning:
             return  # cancelled (window closed / panel left mid-scan)
         name = self.name_var.get().strip() or "owner"
