@@ -110,6 +110,8 @@ class Agent:
             elif a is Action.UPGRADE_INCIDENT_FULL:
                 self._incident_mode = "full"
                 self._last_screenshot = None
+                self._alert_sent = False
+                self._alert_retry_at = None
                 if self.current_incident:
                     self.current_incident.log("session_unlocked")
             elif a is Action.STOP_INCIDENT and self.current_incident:
@@ -119,14 +121,18 @@ class Agent:
 
     def _dispatch_alert_async(self, inc: Incident, alert: Alert) -> None:
         def worker() -> None:
-            results = self._dispatcher.dispatch(alert)
-            inc.log("alert_dispatch", results=results)
-            if results and not any(results.values()):
-                # Every notifier failed: un-latch the alert gate so the next
-                # step retries instead of silencing this incident forever.
-                with self._lock:
-                    self._alert_sent = False
-                    self._alert_retry_at = self._clock() + 30.0
+            try:
+                results = self._dispatcher.dispatch(alert)
+                inc.log("alert_dispatch", results=results)
+                if results and not any(results.values()):
+                    # Every notifier failed: un-latch the alert gate so the next
+                    # step retries instead of silencing this incident forever.
+                    with self._lock:
+                        if self.current_incident is inc:
+                            self._alert_sent = False
+                            self._alert_retry_at = self._clock() + 30.0
+            except Exception:
+                log.exception("alert dispatch worker failed")
 
         t = threading.Thread(target=worker, daemon=True, name="alert-dispatch")
         self._alert_thread = t

@@ -331,3 +331,34 @@ def test_alert_dispatch_success_keeps_alert_sent_true(tmp_path):
     clock.t += 2
     agent._alert_thread.join(timeout=5) if agent._alert_thread else None
     assert len(spy.alerts) == 1
+
+
+def test_incident_upgrade_to_full_sends_second_alert(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    # Lock and trigger incident with 3 stranger steps
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    assert agent.policy.state is State.INCIDENT
+    assert agent._incident_mode == "webcam"
+    # First alert dispatched; join to ensure it completes
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    assert len(spy.alerts) == 1
+    assert "mode=webcam" in spy.alerts[0].body
+
+    # Unlock upgrades to full mode and should trigger a second alert
+    agent.on_unlock()
+    assert agent._incident_mode == "full"
+    assert agent._alert_sent is False  # Alert gate reset for re-alert
+    # One more step to trigger the new alert
+    clock.t += 2
+    agent.step()
+    # Join the new alert dispatch thread
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    # Verify exactly 2 alerts were sent
+    assert len(spy.alerts) == 2
+    assert "mode=full" in spy.alerts[1].body
