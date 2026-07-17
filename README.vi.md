@@ -1,5 +1,15 @@
 [English](README.md) | **Tiếng Việt**
 
+<p align="center">
+  <img src="assets/logo.svg" alt="Logo WhoSatHere" width="128">
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-wordmark-dark.svg">
+    <img src="assets/logo-wordmark-light.svg" alt="WhoSatHere — Camera an ninh cho máy tính của bạn" width="480">
+  </picture>
+</p>
+
 # WhoSatHere
 
 *Camera an ninh cho máy tính của bạn.*

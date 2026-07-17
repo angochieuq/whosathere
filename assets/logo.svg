@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- WhoSatHere app icon: "peek-a-boo" — ai đó thò mắt sau nắp laptop -->
+  <rect x="0" y="0" width="200" height="200" rx="44" fill="#0f172a"/>
+  <!-- mắt (nằm sau nắp máy nên vẽ trước) -->
+  <circle cx="72" cy="97" r="16" fill="#ffffff"/>
+  <circle cx="128" cy="97" r="16" fill="#ffffff"/>
+  <circle cx="67" cy="100" r="7" fill="#0f172a"/>
+  <circle cx="123" cy="100" r="7" fill="#0f172a"/>
+  <circle cx="69.5" cy="97.5" r="2" fill="#ffffff"/>
+  <circle cx="125.5" cy="97.5" r="2" fill="#ffffff"/>
+  <!-- nắp laptop -->
+  <rect x="28" y="106" width="144" height="58" rx="9" fill="#1e293b" stroke="#3b4a63" stroke-width="3"/>
+  <!-- webcam + đèn REC -->
+  <circle cx="100" cy="118" r="4.5" fill="#475569"/>
+  <circle cx="100" cy="118" r="1.8" fill="#0ea5e9"/>
+  <circle cx="160" cy="118" r="4" fill="#ef4444"/>
+  <!-- ngón tay bám mép nắp -->
+  <g fill="#34d399">
+    <rect x="46" y="99" width="9" height="16" rx="4.5"/>
+    <rect x="58" y="96" width="9" height="19" rx="4.5"/>
+    <rect x="133" y="96" width="9" height="19" rx="4.5"/>
+    <rect x="145" y="99" width="9" height="16" rx="4.5"/>
+  </g>
+  <!-- đế máy -->
+  <rect x="38" y="166" width="124" height="9" rx="4.5" fill="#16213a"/>
+</svg>

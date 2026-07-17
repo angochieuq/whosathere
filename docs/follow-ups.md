@@ -21,3 +21,4 @@ Non-blocking items identified during the final whole-branch review, deferred pas
 - CI risk: `insightface`'s sdist build step is slow/fragile on `windows-latest` runners; consider pinning a wheel or vendoring the model download.
 - Timeline timestamps use UTC (`_now()` in `incident/recorder.py`) but nothing in the UI/docs clarifies this isn't local time; rename or document.
 - Full-mode incident + re-lock: screenshot attempts against secure desktop every 5s log screenshot_failed spam; suppress while locked (pair with incident duration cap).
+- Rasterize assets/logo.svg to .ico/.png for the tray app and future installer (tray currently draws simple state-colored circles at runtime).

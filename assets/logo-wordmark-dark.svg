@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 130">
+  <!-- WhoSatHere wordmark — bản cho nền tối -->
+  <g transform="translate(10,13) scale(0.52)">
+    <circle cx="72" cy="97" r="16" fill="#ffffff"/>
+    <circle cx="128" cy="97" r="16" fill="#ffffff"/>
+    <circle cx="67" cy="100" r="7" fill="#0f172a"/>
+    <circle cx="123" cy="100" r="7" fill="#0f172a"/>
+    <rect x="28" y="106" width="144" height="58" rx="9" fill="#1e293b" stroke="#3b4a63" stroke-width="3"/>
+    <circle cx="160" cy="118" r="4" fill="#ef4444"/>
+    <g fill="#34d399">
+      <rect x="46" y="99" width="9" height="16" rx="4.5"/>
+      <rect x="58" y="96" width="9" height="19" rx="4.5"/>
+      <rect x="133" y="96" width="9" height="19" rx="4.5"/>
+      <rect x="145" y="99" width="9" height="16" rx="4.5"/>
+    </g>
+    <rect x="38" y="166" width="124" height="9" rx="4.5" fill="#16213a"/>
+  </g>
+  <text x="130" y="83" font-family="'Segoe UI',system-ui,sans-serif" font-size="56" font-weight="600" fill="#e2e8f0">Who<tspan fill="#34d399" font-weight="800" font-style="italic">Sat</tspan>Here</text>
+  <!-- dấu ?: chấm dưới chính là đèn REC đỏ -->
+  <path d="M505 46 Q505 30 521 30 Q537 30 537 44 Q537 55 524 59 L522 68" stroke="#8fa3c0" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <circle cx="522" cy="86" r="8" fill="#ef4444"/>
+  <text x="132" y="112" font-family="'Segoe UI',system-ui,sans-serif" font-size="16" fill="#8fa3c0">A security camera for your computer — Ai vừa ngồi vào máy anh đấy?</text>
+</svg>
