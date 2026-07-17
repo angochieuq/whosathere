@@ -1,0 +1,115 @@
+[English](README.md) | **Tiếng Việt**
+
+# WhoSatHere
+
+*Camera an ninh cho máy tính của bạn.*
+
+WhoSatHere là công cụ mã nguồn mở biến webcam có sẵn trên PC/laptop Windows của bạn thành một camera an ninh cho chính chiếc máy đó. Nó theo dõi ai ngồi vào vị trí trong lúc màn hình đang khóa (hoặc khi bạn tự bật canh từ khay hệ thống), và chỉ lên tiếng khi người đang nhìn vào camera không phải là bạn.
+
+## WhoSatHere là gì
+
+Hầu hết chúng ta đã tin tưởng vào tính năng khóa màn hình để ngăn người khác truy cập máy — nhưng khóa màn hình không cho bạn biết *ai đã thử*. WhoSatHere lấp đầy khoảng trống đó: bạn đăng ký khuôn mặt mình một lần, sau đó công cụ âm thầm theo dõi luồng webcam mỗi khi phiên làm việc bị khóa. Nếu là bạn — không có gì xảy ra. Nếu là người lạ — WhoSatHere ghi lại bằng chứng (ảnh webcam, và screenshot kèm tiêu đề cửa sổ đang hoạt động nếu họ vượt qua được màn hình khóa) rồi gửi cảnh báo qua Telegram hoặc webhook do bạn tự cấu hình — hoàn toàn không qua máy chủ trung gian, mọi thứ xử lý cục bộ trên máy bạn.
+
+Đây không phải là công cụ kiểm soát truy cập, không phải mã hóa, cũng không phải phần mềm chống trộm thiết bị. Đây là lớp *phát hiện và răn đe* nằm bên trên cơ chế khóa màn hình bạn đang dùng.
+
+## Cách hoạt động
+
+WhoSatHere chạy như một ứng dụng tray nhỏ, vận hành theo state machine:
+
+```
+DISARMED --(khóa phiên / tự bật canh)--> ARMED
+ARMED --(có chuyển động + mặt KHÔNG khớp chủ, >= N frame trong cửa sổ T)--> INCIDENT
+ARMED --(mặt khớp chủ)--> giữ nguyên ARMED, im lặng, không làm gì
+ARMED --(mở khóa phiên)--> GRACE   # chưa biết ai vừa mở khóa
+GRACE --(mặt chủ khớp trong grace_period_s)--> DISARMED
+GRACE --(người lạ, hoặc không thấy mặt chủ trước khi hết hạn)--> INCIDENT (chế độ screenshot)
+INCIDENT --(chủ xuất hiện + xác nhận trên tray)--> DISARMED
+```
+
+Mặc định, cần `suspect_frames = 3` frame mặt không khớp trong vòng `suspect_window_s = 10` giây mới kích hoạt incident — đủ để bỏ qua người đi ngang phía sau bạn trong chốc lát, nhưng vẫn đủ nhanh để bắt được người ngồi xuống và nhìn vào màn hình.
+
+**Việc thu bằng chứng diễn ra theo 2 pha**, vì bản thân Windows đã giới hạn những gì có thể làm:
+
+1. **Trong lúc màn hình đang khóa (ARMED):** chỉ chụp ảnh webcam. Windows chặn mọi ứng dụng, kể cả WhoSatHere, truy cập secure desktop (chính màn hình khóa), nên không thể chụp screenshot ở giai đoạn này — và cũng không cần thiết, vì lúc đó màn hình chỉ hiện màn hình khóa.
+2. **Khi phiên đã bị mở khóa bởi người không được nhận diện (GRACE → INCIDENT):** WhoSatHere bổ sung screenshot toàn màn hình định kỳ và ghi log tiêu đề cửa sổ đang hoạt động, bên cạnh ảnh webcam. Đây là giai đoạn trả lời câu hỏi "người này đang thực sự làm gì trên máy của tôi?".
+
+Mỗi incident được ghi vào một thư mục riêng có timestamp, kèm file `timeline.jsonl` log lại mọi sự kiện, cùng với các ảnh đã chụp.
+
+## Cài đặt
+
+```bash
+pip install whosathere
+```
+
+Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵn (Inno Setup) nằm trong [roadmap](#roadmap) — hiện tại `pip install` là cách được hỗ trợ chính thức; ngoài ra bạn có thể build bản PyInstaller onedir từ mã nguồn (xem `packaging/whosathere.spec`) để có bản phân phối không cần cài Python.
+
+## Bắt đầu nhanh
+
+```bash
+# 1. Đăng ký khuôn mặt của bạn (mở webcam, chụp 5-10 mẫu)
+whosathere enroll --name "Ten Cua Ban"
+
+# 2. Lưu token bot Telegram an toàn (Windows Credential Manager)
+whosathere set-telegram-token <YOUR_BOT_TOKEN>
+
+# 3. Sửa file config để bật Telegram và điền chat id
+#    (config nằm tại %LOCALAPPDATA%\WhoSatHere\config.yaml)
+#    telegram:
+#      enabled: true
+#      chat_id: "123456789"
+
+# 4. Chạy WhoSatHere (mở ứng dụng tray, tự bật canh ở lần khóa máy tiếp theo)
+whosathere run
+```
+
+Tùy chọn: `whosathere calibrate` hiển thị điểm số match theo thời gian thực so với khuôn mặt đã đăng ký, giúp bạn kiểm tra `match_threshold` trước khi tin tưởng nó; `whosathere autostart {on,off}` bật/tắt việc tự động chạy WhoSatHere mỗi khi bạn đăng nhập Windows.
+
+Icon trên tray cho biết ngay trạng thái đang canh (đỏ) hay đã tắt canh (xanh), với menu chuột phải gồm **Arm now**, **Disarm**, **Open incidents**, **Start with Windows**, và **Quit**.
+
+## Cấu hình
+
+File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá trị mặc định ở lần chạy đầu tiên).
+
+| Trường | Mặc định | Ý nghĩa |
+|---|---|---|
+| `frame_interval_s` | `1.5` | Số giây giữa các frame webcam khi đang canh. Thấp hơn = phản ứng nhanh hơn, tốn CPU hơn. |
+| `suspect_frames` | `3` | Số frame mặt không khớp cần có trong `suspect_window_s` để tạo incident. |
+| `suspect_window_s` | `10.0` | Cửa sổ thời gian trượt (giây) mà `suspect_frames` phải xảy ra trong đó. |
+| `grace_period_s` | `60.0` | Số giây sau khi mở khóa để xác nhận đó là chủ máy trước khi leo thang thành `INCIDENT`. |
+| `match_threshold` | `0.42` | Ngưỡng cosine-similarity để coi một khuôn mặt là khớp với chủ máy đã đăng ký. Tinh chỉnh bằng `whosathere calibrate`. |
+| `screenshot_interval_s` | `5.0` | Số giây giữa các screenshot khi ở chế độ screenshot (GRACE/INCIDENT sau khi mở khóa). |
+| `incident_quota_mb` | `500` | Dung lượng đĩa tối đa cho thư mục incidents; incident cũ (không đang hoạt động) bị xóa trước. |
+| `arm_on_lock` | `true` | Tự động bật canh khi Windows khóa phiên (ngoài việc tự bật canh thủ công từ tray). |
+| `telegram.enabled` | `false` | Có gửi cảnh báo qua notifier Telegram hay không. |
+| `telegram.chat_id` | `""` | Chat ID Telegram để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-telegram-token`, không bao giờ nằm trong file này). |
+| `webhook_url` | `""` | Nếu được đặt, sự kiện incident cũng được POST dưới dạng JSON tới URL này (hoạt động với ntfy, Discord, Slack, hoặc receiver tự viết). |
+
+## Riêng tư & Đạo đức
+
+- **Local-first.** Không có máy chủ WhoSatHere trung gian. Nhận diện khuôn mặt, so khớp, và lưu trữ bằng chứng đều diễn ra trên máy bạn. Dữ liệu chỉ rời máy qua kênh do chính bạn cấu hình (bot Telegram của bạn, webhook của bạn).
+- **Chỉ lưu embedding, không lưu ảnh gốc để so khớp.** Việc đăng ký tạo ra một vector embedding khuôn mặt 512 chiều dùng để so sánh; về mặt thực tế, vector này không thể đảo ngược lại thành ảnh gốc.
+- **Đèn LED webcam luôn sáng khi chụp, theo đúng thiết kế.** WhoSatHere không hề cố gắng tắt đèn báo phần cứng. Đây là công cụ phòng thủ minh bạch, công khai — không phải spyware.
+- **Sử dụng có trách nhiệm.** Chỉ chạy WhoSatHere trên máy bạn sở hữu hoặc có thẩm quyền quản trị, và tuân thủ luật pháp địa phương về ghi hình cũng như giám sát nơi làm việc. Việc thu bằng chứng có thể bao gồm khuôn mặt và hoạt động màn hình của người khác — đây là trách nhiệm về quyền riêng tư thực sự, hãy đối xử với nó nghiêm túc.
+
+## Giới hạn
+
+- **Không có liveness detection.** Nhận diện dựa trên ảnh 2D (SCRFD để detect + embedding kiểu ArcFace qua InsightFace `buffalo_sc`). Về nguyên tắc, một tấm ảnh in đủ chất lượng hoặc ảnh phát lại trên màn hình của khuôn mặt chủ máy có thể bị nhận nhầm là chủ máy. Liveness detection nằm trong roadmap, chưa có ở bản MVP.
+- **Không chống được kẻ tấn công có quyền admin.** Bất kỳ ai có quyền quản trị trên máy đều có thể tắt tiến trình WhoSatHere, vô hiệu hóa nó, hoặc can thiệp vào file của nó. Công cụ không thể bảo vệ trước kẻ tấn công đã kiểm soát được hệ điều hành.
+- **Đây là phát hiện & răn đe, không phải kiểm soát truy cập.** WhoSatHere không bao giờ chặn đăng nhập, không khóa ai ra khỏi máy, và không thay thế cho mã hóa ổ đĩa, Windows Hello, hay mật khẩu tài khoản mạnh. Hãy nghĩ về nó như một camera hướng vào chiếc ghế của bạn, chứ không phải ổ khóa trên cửa.
+
+## Roadmap
+
+- Hỗ trợ macOS và Linux (macOS qua thông báo `screenIsLocked` và quyền camera TCC; Linux qua sự kiện phiên logind DBus).
+- Trigger tùy chọn khi nhập sai mật khẩu (Windows Security Event 4625), cho môi trường có sẵn điều kiện này.
+- Liveness detection để giảm rủi ro bị lừa bằng ảnh in.
+- Thêm notifier: email (SMTP), Discord native, ntfy.
+- Mã hóa DPAPI cho timeline incident khi lưu trữ.
+- Bộ cài đặt Windows Inno Setup chính thức, để người dùng cuối không cần cài Python.
+
+## Đóng góp
+
+Chào đón issue và pull request. Đây là bản MVP giai đoạn đầu, tập trung vào Windows; nếu bạn quan tâm đến việc xây dựng lớp abstraction cho macOS/Linux hoặc thêm notifier mới, đó là điểm khởi đầu tốt. Vui lòng kèm test cho các thay đổi về hành vi — xem `docs/testing.md` để biết checklist kiểm thử thủ công end-to-end bổ sung cho bộ test tự động.
+
+## Giấy phép
+
+MIT. Xem [LICENSE](LICENSE).

@@ -1,0 +1,115 @@
+**English** | [Tiếng Việt](README.vi.md)
+
+# WhoSatHere
+
+*A security camera for your computer.*
+
+WhoSatHere is an open-source tool that turns the webcam already built into your Windows PC or laptop into a security camera for the machine itself. It watches who sits down while your screen is locked (or while manually armed from the tray), and it only ever speaks up when the person looking at your camera isn't you.
+
+## What is WhoSatHere
+
+Most of us already trust our laptop's screen lock to keep people out — but a lock screen doesn't tell you *who tried*. WhoSatHere fills that gap: it enrolls your face once, then quietly watches the webcam feed whenever your session is locked. If it's you, nothing happens. If it's a stranger, WhoSatHere captures evidence (webcam photos, and screenshots plus the active window title if they manage to get past the lock) and sends you an alert over Telegram or a webhook of your choosing — all without a cloud backend, all processed locally on your machine.
+
+It is not access control, encryption, or anti-theft software. It is a detection and deterrence layer that sits on top of whatever you already use to lock your computer.
+
+## How it works
+
+WhoSatHere runs as a small tray application driven by a state machine:
+
+```
+DISARMED --(session lock / manual arm)--> ARMED
+ARMED --(motion + face does NOT match owner, >= N frames in window T)--> INCIDENT
+ARMED --(face matches owner)--> stays ARMED, does nothing (silent)
+ARMED --(session unlock)--> GRACE   # don't yet know who unlocked it
+GRACE --(owner's face matches within grace_period_s)--> DISARMED
+GRACE --(stranger, or no owner face seen before timeout)--> INCIDENT (screenshot mode)
+INCIDENT --(owner appears + confirms from the tray)--> DISARMED
+```
+
+By default it takes `suspect_frames = 3` frames of an unmatched face within `suspect_window_s = 10` seconds to trigger an incident — enough to ignore someone briefly walking past behind you, but fast enough to catch someone who sits down and looks at the screen.
+
+**Evidence capture happens in two phases**, because Windows itself limits what's possible:
+
+1. **While the screen is locked (ARMED):** only webcam photos are captured. Windows blocks all applications, including WhoSatHere, from capturing the secure desktop (the lock screen itself), so screenshots aren't possible here — and they wouldn't tell you anything useful anyway, since the screen is just the lock prompt.
+2. **Once the session has been unlocked by someone who isn't recognized (GRACE → INCIDENT):** WhoSatHere adds periodic full-screen screenshots and logs of the active window title on top of the webcam captures. This is the phase that answers "what is this person actually doing on my machine?"
+
+Every incident is written to its own timestamped folder with a `timeline.jsonl` log of every event, alongside the captured images.
+
+## Install
+
+```bash
+pip install whosathere
+```
+
+Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) is on the [roadmap](#roadmap) — for now, `pip install` is the supported path, and a PyInstaller onedir build (see `packaging/whosathere.spec`) can be produced from source for a no-Python-required distributable.
+
+## Quick start
+
+```bash
+# 1. Enroll your face (opens the webcam, captures 5-10 samples)
+whosathere enroll --name "Your Name"
+
+# 2. Store your Telegram bot token securely (Windows Credential Manager)
+whosathere set-telegram-token <YOUR_BOT_TOKEN>
+
+# 3. Edit the config to enable Telegram and set your chat id
+#    (config lives at %LOCALAPPDATA%\WhoSatHere\config.yaml)
+#    telegram:
+#      enabled: true
+#      chat_id: "123456789"
+
+# 4. Run WhoSatHere (starts the tray app and arms on the next lock)
+whosathere run
+```
+
+Optional: `whosathere calibrate` streams live match scores against your enrolled face so you can sanity-check `match_threshold` before relying on it, and `whosathere autostart {on,off}` toggles launching WhoSatHere automatically when you log into Windows.
+
+The tray icon shows armed (red) vs. disarmed (green) at a glance, with a right-click menu for **Arm now**, **Disarm**, **Open incidents**, **Start with Windows**, and **Quit**.
+
+## Configuration
+
+Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on first run).
+
+| Field | Default | Meaning |
+|---|---|---|
+| `frame_interval_s` | `1.5` | Seconds between webcam frames while armed. Lower = more responsive, more CPU. |
+| `suspect_frames` | `3` | Number of unmatched-face frames required within `suspect_window_s` before an incident is raised. |
+| `suspect_window_s` | `10.0` | Sliding window (seconds) in which `suspect_frames` must occur. |
+| `grace_period_s` | `60.0` | Seconds after an unlock to confirm it was the owner before escalating to `INCIDENT`. |
+| `match_threshold` | `0.42` | Cosine-similarity threshold for a face to count as a match against the enrolled owner. Tune with `whosathere calibrate`. |
+| `screenshot_interval_s` | `5.0` | Seconds between screenshots once in screenshot mode (GRACE/INCIDENT after an unlock). |
+| `incident_quota_mb` | `500` | Maximum total disk space for the incidents folder; oldest non-active incidents are purged first. |
+| `arm_on_lock` | `true` | Automatically arm when Windows locks the session (in addition to manual arm from the tray). |
+| `telegram.enabled` | `false` | Whether to send alerts via the Telegram notifier. |
+| `telegram.chat_id` | `""` | Telegram chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-telegram-token`, never in this file). |
+| `webhook_url` | `""` | If set, incident events are also POSTed as JSON to this URL (works with ntfy, Discord, Slack, or your own receiver). |
+
+## Privacy & Ethics
+
+- **Local-first.** There is no WhoSatHere server. Face recognition, matching, and evidence storage all happen on your machine. Data only leaves your computer through a channel you configure yourself (your own Telegram bot, your own webhook).
+- **Embeddings, not photos, at rest for matching.** Enrollment produces a 512-dimension face embedding used for comparison; it is not practically reversible back into a photo.
+- **The webcam LED stays on by design.** WhoSatHere makes no attempt to suppress the hardware capture indicator. This is intentionally a transparent, overt defensive tool — not spyware.
+- **Use responsibly.** Only run WhoSatHere on machines you own or are authorized to administer, and comply with local laws on recording and workplace surveillance in your jurisdiction. Evidence capture that includes other people's faces and screen activity is a real privacy responsibility — treat it that way.
+
+## Limitations
+
+- **No liveness detection.** Recognition is 2D-image-based (SCRFD detection + ArcFace-style embedding via InsightFace `buffalo_sc`). A sufficiently good printed photo or screen replay of the owner's face can, in principle, be matched as the owner. Liveness detection is on the roadmap, not in the MVP.
+- **Not a defense against a privileged attacker.** Anyone with administrator rights on the machine can kill the WhoSatHere process, disable it, or tamper with its files. It cannot protect against an attacker who already controls the OS.
+- **This is detection and deterrence, not access control.** WhoSatHere never blocks logins, never locks anyone out, and does not replace disk encryption, Windows Hello, or a strong account password. Think of it as a camera pointed at your chair, not a lock on your door.
+
+## Roadmap
+
+- macOS and Linux support (macOS via `screenIsLocked` notifications and TCC camera permission; Linux via logind DBus session events).
+- Optional failed-password trigger (Windows Security Event 4625), for environments where that's available.
+- Liveness detection to reduce photo-spoofing risk.
+- More notifiers: email (SMTP), native Discord, ntfy.
+- DPAPI-based encryption of the incident timeline at rest.
+- A proper Inno Setup Windows installer, so end users don't need Python.
+
+## Contributing
+
+Issues and pull requests are welcome. This is an early-stage MVP focused on Windows; if you're interested in the macOS/Linux abstraction work or in adding a notifier, that's a great place to start. Please include tests for behavioral changes — see `docs/testing.md` for the manual end-to-end checklist that complements the automated test suite.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
