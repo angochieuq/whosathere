@@ -91,3 +91,51 @@ def test_unlock_while_disarmed_is_noop():
     eng, _ = make_engine()
     assert eng.on_unlock() == []
     assert eng.state is State.DISARMED
+
+
+def test_arm_on_lock_false_does_not_arm():
+    eng = PolicyEngine(Config(arm_on_lock=False), clock=FakeClock())
+    eng.on_lock()
+    assert eng.state is State.DISARMED
+
+
+def test_lock_while_armed_or_incident_is_noop():
+    eng, clock = make_engine()
+    eng.on_lock()
+    assert eng.state is State.ARMED
+    assert eng.on_lock() == []
+    assert eng.state is State.ARMED
+    # Drive to INCIDENT via 3 stranger observations
+    eng.on_observation(Observation.STRANGER)
+    clock.t += 2
+    eng.on_observation(Observation.STRANGER)
+    clock.t += 2
+    eng.on_observation(Observation.STRANGER)
+    assert eng.state is State.INCIDENT
+    assert eng.on_lock() == []
+    assert eng.state is State.INCIDENT
+
+
+def test_manual_disarm_without_incident_returns_no_actions():
+    eng, _ = make_engine()
+    eng.on_lock()
+    assert eng.state is State.ARMED
+    assert eng.on_manual_disarm() == []
+    assert eng.state is State.DISARMED
+
+
+def test_observations_ignored_while_disarmed():
+    eng, _ = make_engine()
+    assert eng.state is State.DISARMED
+    assert eng.on_observation(Observation.STRANGER) == []
+    assert eng.on_observation(Observation.STRANGER) == []
+    assert eng.on_observation(Observation.STRANGER) == []
+    assert eng.state is State.DISARMED
+
+
+def test_no_face_observation_is_noop_while_armed():
+    eng, _ = make_engine()
+    eng.on_lock()
+    assert eng.state is State.ARMED
+    assert eng.on_observation(Observation.NO_FACE) == []
+    assert eng.state is State.ARMED

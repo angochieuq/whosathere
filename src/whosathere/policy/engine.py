@@ -13,6 +13,7 @@ class State(Enum):
     INCIDENT = auto()
 
 
+# NO_FACE is informational; policy acts only on OWNER/STRANGER (agent uses it for pacing).
 class Observation(Enum):
     OWNER = auto()
     STRANGER = auto()
