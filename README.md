@@ -57,10 +57,10 @@ Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) i
 
 **Option 1 (recommended): double-click `whosathere.exe`.** If no face has been
 enrolled yet, a first-run setup wizard walks you through enrolling your face
-via a live camera preview, optionally wiring up Telegram and/or email alerts
-(each with its own "send test" button), and turning on start-with-Windows —
-no terminal required. You can re-open it any time with `whosathere setup`
-(or `whosathere-cli.exe setup` from the packaged build).
+via a live camera preview, optionally wiring up Telegram, Zalo, and/or email
+alerts (each with its own "send test" button), and turning on
+start-with-Windows — no terminal required. You can re-open it any time with
+`whosathere setup` (or `whosathere-cli.exe setup` from the packaged build).
 
 **Option 2 (command line):**
 
@@ -101,6 +101,8 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `arm_on_lock` | `true` | Automatically arm when Windows locks the session (in addition to manual arm from the tray). |
 | `telegram.enabled` | `false` | Whether to send alerts via the Telegram notifier. |
 | `telegram.chat_id` | `""` | Telegram chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-telegram-token`, never in this file). |
+| `zalo.enabled` | `false` | Whether to send alerts via the Zalo Bot notifier. |
+| `zalo.chat_id` | `""` | Zalo chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-zalo-token`, never in this file). |
 | `email.enabled` | `false` | Whether to send alerts via the email (SMTP) notifier. |
 | `email.smtp_host` | `""` | SMTP server hostname (e.g. `smtp.gmail.com`). |
 | `email.smtp_port` | `587` | SMTP server port (587 for STARTTLS). |
@@ -108,6 +110,23 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `email.to` | `""` | Address alerts are sent to. |
 | `email.use_tls` | `true` | Whether to issue STARTTLS after connecting (the SMTP password itself is stored separately via `whosathere set-email-password`, never in this file). |
 | `webhook_url` | `""` | If set, incident events are also POSTed as JSON to this URL (works with ntfy, Discord, Slack, or your own receiver). |
+
+### Zalo alerts
+
+WhoSatHere can also send alerts via the official [Zalo Bot
+API](https://bot.zaloplatforms.com) — handy if Telegram isn't reachable in
+your network but Zalo is. Create a bot at
+[bot.zaloplatforms.com](https://bot.zaloplatforms.com) (sign in by scanning
+the QR code with Zalo on your phone), which messages you back a token in
+`id:secret` form. Store it with `whosathere set-zalo-token <TOKEN>` (Windows
+Credential Manager — never written to `config.yaml`), then message the bot
+once from your own Zalo account so it learns your chat id (visible via the
+bot's `getUpdates` API — see the docs on bot.zaloplatforms.com), and set
+`zalo.*` in the config as above. Note: unlike Telegram, the Zalo Bot API's
+`sendPhoto` only accepts a public image URL, not raw bytes, so Zalo alerts
+are always text — the incident photo stays in the local incidents folder
+and the alert text says so. The setup wizard's Zalo tab does all of this for
+you, including a "send test" button.
 
 ### Email alerts
 
@@ -123,7 +142,7 @@ test" button.
 
 ## Privacy & Ethics
 
-- **Local-first.** There is no WhoSatHere server. Face recognition, matching, and evidence storage all happen on your machine. Data only leaves your computer through a channel you configure yourself (your own Telegram bot, your own webhook).
+- **Local-first.** There is no WhoSatHere server. Face recognition, matching, and evidence storage all happen on your machine. Data only leaves your computer through a channel you configure yourself (your own Telegram bot, your own Zalo bot, your own webhook).
 - **Embeddings, not photos, at rest for matching.** Enrollment produces a 512-dimension face embedding used for comparison; it is not practically reversible back into a photo.
 - **The webcam LED stays on by design.** WhoSatHere makes no attempt to suppress the hardware capture indicator. This is intentionally a transparent, overt defensive tool — not spyware.
 - **Use responsibly.** Only run WhoSatHere on machines you own or are authorized to administer, and comply with local laws on recording and workplace surveillance in your jurisdiction. Evidence capture that includes other people's faces and screen activity is a real privacy responsibility — treat it that way.

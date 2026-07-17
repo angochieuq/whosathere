@@ -11,6 +11,8 @@ machine with a working webcam.
 - Windows 10/11 machine with a working webcam (built-in or USB).
 - A Telegram bot token and a chat id to receive alerts (see
   [README.md](../README.md#quick-start) for how to obtain and configure one).
+- Optionally, a Zalo bot token and chat id (see
+  [README.md](../README.md#zalo-alerts) for how to obtain one).
 - WhoSatHere installed in a virtualenv: `pip install -e .[dev]` from the repo
   root, or `pip install whosathere` from PyPI.
 - A second person, or a photo of a different face, to act as the "stranger."
@@ -21,8 +23,8 @@ The wizard (`src/whosathere/app/setup_wizard.py`) is the primary onboarding
 path for non-technical users double-clicking the packaged `.exe`. It has no
 automated GUI test coverage (only its extracted logic --
 `EnrollCollector`/`save_telegram_settings`/`send_test_telegram`/
-`save_email_settings`/`send_test_email` -- is unit tested), so walk through
-it manually before a release:
+`save_zalo_settings`/`send_test_zalo`/`save_email_settings`/`send_test_email`
+-- is unit tested), so walk through it manually before a release:
 
 - [ ] Delete `%LOCALAPPDATA%\WhoSatHere\owners.npz` (and back up first if you
       care about your existing enrollment).
@@ -50,8 +52,8 @@ it manually before a release:
       Retry; clicking it opens the Windows camera privacy settings page
       directly (`ms-settings:privacy-webcam`). Turn the toggle back **on**
       and click **Retry**: the live preview resumes.
-- [ ] Click **Next** to page 3 (Alerts, optional): the page has two tabs,
-      **Telegram** and **Email**.
+- [ ] Click **Next** to page 3 (Alerts, optional): the page has three tabs,
+      **Telegram**, **Zalo**, and **Email**.
 - [ ] Telegram tab: paste a bot token and chat id, click **Gửi thử / Send
       test** — expect a ✔ result and the test message to arrive in
       Telegram. Try an invalid token: expect a generic "Không gửi được —
@@ -61,6 +63,17 @@ it manually before a release:
       page 4. Confirm `config.yaml` now has `telegram.enabled: true` and the
       chat id, and that the token itself is **not** in `config.yaml` (it
       went to the OS credential manager).
+- [ ] Zalo tab: create a bot at bot.zaloplatforms.com, message it once from
+      your phone, paste the token and chat id, click **Gửi thử / Send
+      test** — expect a ✔ result and the test message to arrive in Zalo (as
+      text; Zalo's Bot API can't take raw photo bytes so it's text-only by
+      design). Try an invalid token: expect the same generic "Không gửi
+      được — kiểm tra token/chat id" message with **no** raw exception text
+      or token shown anywhere.
+- [ ] Click **Lưu / Save** on the Zalo tab — expect it to advance to page 4.
+      Confirm `config.yaml` now has `zalo.enabled: true` and the chat id,
+      and that the token itself is **not** in `config.yaml` (it went to the
+      OS credential manager).
 - [ ] Email tab: configure a real SMTP account (e.g. a Gmail address with an
       App Password — see the on-screen hint), fill in host/port/login
       email/password/send-to, click **Gửi thử / Send test** — expect a ✔
@@ -72,8 +85,8 @@ it manually before a release:
       4. Confirm `config.yaml` now has `email.enabled: true` plus the
       host/port/username/to/use_tls fields, and that the password itself is
       **not** in `config.yaml` (it went to the OS credential manager).
-- [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip both
-      Telegram and Email entirely and still reach page 4.
+- [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip Telegram,
+      Zalo, and Email entirely and still reach page 4.
 - [ ] Page 4 (Done): read the tray color legend, optionally check **Start
       with Windows**, click **Hoàn tất & chạy / Finish & run**.
 - [ ] **Expect:** the wizard window closes and the tray app starts normally
@@ -98,6 +111,15 @@ whosathere enroll --name "Your Name"
 
 ```bash
 whosathere set-telegram-token <YOUR_BOT_TOKEN>
+```
+
+- [ ] Command reports the token was stored in Windows Credential Manager.
+- [ ] Token does **not** appear in `%LOCALAPPDATA%\WhoSatHere\config.yaml`.
+
+Optionally, do the same for Zalo:
+
+```bash
+whosathere set-zalo-token <YOUR_BOT_TOKEN>
 ```
 
 - [ ] Command reports the token was stored in Windows Credential Manager.

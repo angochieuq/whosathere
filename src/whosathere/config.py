@@ -10,6 +10,11 @@ class TelegramConfig(BaseModel):
     chat_id: str = ""
 
 
+class ZaloConfig(BaseModel):
+    enabled: bool = False
+    chat_id: str = ""
+
+
 class EmailConfig(BaseModel):
     enabled: bool = False
     smtp_host: str = ""
@@ -29,6 +34,7 @@ class Config(BaseModel):
     incident_quota_mb: int = 500
     arm_on_lock: bool = True
     telegram: TelegramConfig = TelegramConfig()
+    zalo: ZaloConfig = ZaloConfig()
     email: EmailConfig = EmailConfig()
     webhook_url: str = ""
 

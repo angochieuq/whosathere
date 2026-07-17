@@ -57,10 +57,10 @@ Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵ
 
 **Cách 1 (khuyên dùng): double-click `whosathere.exe`.** Nếu chưa đăng ký
 khuôn mặt nào, một wizard thiết lập lần đầu sẽ tự hướng dẫn bạn đăng ký mặt
-qua camera preview trực tiếp, tuỳ chọn cấu hình cảnh báo Telegram và/hoặc
-Email (mỗi cái đều có nút "gửi thử" riêng), và bật khởi động cùng Windows —
-không cần dùng dòng lệnh. Bạn có thể mở lại wizard bất cứ lúc nào bằng
-`whosathere setup` (hoặc `whosathere-cli.exe setup` với bản đóng gói).
+qua camera preview trực tiếp, tuỳ chọn cấu hình cảnh báo Telegram, Zalo,
+và/hoặc Email (mỗi cái đều có nút "gửi thử" riêng), và bật khởi động cùng
+Windows — không cần dùng dòng lệnh. Bạn có thể mở lại wizard bất cứ lúc nào
+bằng `whosathere setup` (hoặc `whosathere-cli.exe setup` với bản đóng gói).
 
 **Cách 2 (dòng lệnh):**
 
@@ -101,6 +101,8 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `arm_on_lock` | `true` | Tự động bật canh khi Windows khóa phiên (ngoài việc tự bật canh thủ công từ tray). |
 | `telegram.enabled` | `false` | Có gửi cảnh báo qua notifier Telegram hay không. |
 | `telegram.chat_id` | `""` | Chat ID Telegram để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-telegram-token`, không bao giờ nằm trong file này). |
+| `zalo.enabled` | `false` | Có gửi cảnh báo qua notifier Zalo Bot hay không. |
+| `zalo.chat_id` | `""` | Chat ID Zalo để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-zalo-token`, không bao giờ nằm trong file này). |
 | `email.enabled` | `false` | Có gửi cảnh báo qua notifier email (SMTP) hay không. |
 | `email.smtp_host` | `""` | Tên host của SMTP server (ví dụ `smtp.gmail.com`). |
 | `email.smtp_port` | `587` | Cổng SMTP server (587 cho STARTTLS). |
@@ -108,6 +110,24 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `email.to` | `""` | Địa chỉ nhận cảnh báo. |
 | `email.use_tls` | `true` | Có dùng STARTTLS sau khi kết nối hay không (mật khẩu SMTP được lưu riêng qua `whosathere set-email-password`, không bao giờ nằm trong file này). |
 | `webhook_url` | `""` | Nếu được đặt, sự kiện incident cũng được POST dưới dạng JSON tới URL này (hoạt động với ntfy, Discord, Slack, hoặc receiver tự viết). |
+
+### Cảnh báo qua Zalo
+
+WhoSatHere cũng có thể gửi cảnh báo qua [Zalo Bot API chính
+thức](https://bot.zaloplatforms.com) — tiện khi mạng không truy cập được
+Telegram nhưng vẫn dùng được Zalo. Tạo bot tại
+[bot.zaloplatforms.com](https://bot.zaloplatforms.com) (đăng nhập bằng cách
+quét mã QR với Zalo trên điện thoại), hệ thống sẽ nhắn lại cho bạn token
+dạng `id:secret`. Lưu token bằng lệnh `whosathere set-zalo-token <TOKEN>`
+(Windows Credential Manager — không bao giờ ghi vào `config.yaml`), sau đó
+nhắn một tin bất kỳ cho bot từ tài khoản Zalo của bạn để bot biết chat id
+của bạn (xem trong phản hồi API `getUpdates` của bot — chi tiết tại tài
+liệu bot.zaloplatforms.com), rồi thiết lập các trường `zalo.*` trong config
+như bảng trên. Lưu ý: khác với Telegram, `sendPhoto` của Zalo Bot API chỉ
+nhận URL ảnh công khai chứ không nhận dữ liệu ảnh thô, nên cảnh báo qua Zalo
+luôn là dạng chữ — ảnh incident vẫn được lưu trong thư mục incidents trên
+máy và nội dung cảnh báo có ghi chú điều đó. Tab Zalo trong wizard thiết lập
+sẽ làm giúp bạn toàn bộ việc này, kể cả nút "gửi thử".
 
 ### Cảnh báo qua Email
 
@@ -124,7 +144,7 @@ Tab Email trong wizard thiết lập sẽ làm giúp bạn toàn bộ việc nà
 
 ## Riêng tư & Đạo đức
 
-- **Local-first.** Không có máy chủ WhoSatHere trung gian. Nhận diện khuôn mặt, so khớp, và lưu trữ bằng chứng đều diễn ra trên máy bạn. Dữ liệu chỉ rời máy qua kênh do chính bạn cấu hình (bot Telegram của bạn, webhook của bạn).
+- **Local-first.** Không có máy chủ WhoSatHere trung gian. Nhận diện khuôn mặt, so khớp, và lưu trữ bằng chứng đều diễn ra trên máy bạn. Dữ liệu chỉ rời máy qua kênh do chính bạn cấu hình (bot Telegram của bạn, bot Zalo của bạn, webhook của bạn).
 - **Chỉ lưu embedding, không lưu ảnh gốc để so khớp.** Việc đăng ký tạo ra một vector embedding khuôn mặt 512 chiều dùng để so sánh; về mặt thực tế, vector này không thể đảo ngược lại thành ảnh gốc.
 - **Đèn LED webcam luôn sáng khi chụp, theo đúng thiết kế.** WhoSatHere không hề cố gắng tắt đèn báo phần cứng. Đây là công cụ phòng thủ minh bạch, công khai — không phải spyware.
 - **Sử dụng có trách nhiệm.** Chỉ chạy WhoSatHere trên máy bạn sở hữu hoặc có thẩm quyền quản trị, và tuân thủ luật pháp địa phương về ghi hình cũng như giám sát nơi làm việc. Việc thu bằng chứng có thể bao gồm khuôn mặt và hoạt động màn hình của người khác — đây là trách nhiệm về quyền riêng tư thực sự, hãy đối xử với nó nghiêm túc.

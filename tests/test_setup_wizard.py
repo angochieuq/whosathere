@@ -5,8 +5,10 @@ from whosathere.app.setup_wizard import (
     EnrollCollector,
     save_email_settings,
     save_telegram_settings,
+    save_zalo_settings,
     send_test_email,
     send_test_telegram,
+    send_test_zalo,
 )
 from whosathere.config import EmailConfig, load_config
 from whosathere.enroll.store import OwnerStore
@@ -116,6 +118,48 @@ def test_send_test_telegram_failure_never_leaks_token(httpx_mock):
         url="https://api.telegram.org/botSECRETTOKEN/sendMessage", status_code=500
     )
     ok, msg = send_test_telegram("SECRETTOKEN", "42")
+    assert ok is False
+    assert "SECRETTOKEN" not in msg
+
+
+def test_save_zalo_settings_stores_token_and_config(tmp_path, monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        "whosathere.app.setup_wizard.set_zalo_token", lambda tok: captured.setdefault("token", tok)
+    )
+    cfg_path = tmp_path / "config.yaml"
+
+    save_zalo_settings("MYTOKEN", "12345", config_path=cfg_path)
+
+    assert captured["token"] == "MYTOKEN"
+    cfg = load_config(cfg_path)
+    assert cfg.zalo.enabled is True
+    assert cfg.zalo.chat_id == "12345"
+
+
+def test_save_zalo_settings_never_writes_token_to_config_file(tmp_path, monkeypatch):
+    monkeypatch.setattr("whosathere.app.setup_wizard.set_zalo_token", lambda tok: None)
+    cfg_path = tmp_path / "config.yaml"
+
+    save_zalo_settings("SUPER-SECRET-TOKEN", "1", config_path=cfg_path)
+
+    assert "SUPER-SECRET-TOKEN" not in cfg_path.read_text(encoding="utf-8")
+
+
+def test_send_test_zalo_success(httpx_mock):
+    httpx_mock.add_response(
+        url="https://bot-api.zaloplatforms.com/botTOK/sendMessage", json={"ok": True}
+    )
+    ok, msg = send_test_zalo("TOK", "42")
+    assert ok is True
+    assert "TOK" not in msg
+
+
+def test_send_test_zalo_failure_never_leaks_token(httpx_mock):
+    httpx_mock.add_response(
+        url="https://bot-api.zaloplatforms.com/botSECRETTOKEN/sendMessage", status_code=500
+    )
+    ok, msg = send_test_zalo("SECRETTOKEN", "42")
     assert ok is False
     assert "SECRETTOKEN" not in msg
 

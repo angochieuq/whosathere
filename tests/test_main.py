@@ -110,6 +110,30 @@ def test_cmd_faces_remove_missing_returns_1(tmp_path, monkeypatch, capsys):
     assert "not found" in capsys.readouterr().out
 
 
+def test_set_zalo_token_subcommand_routes_to_cmd(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["whosathere", "set-zalo-token", "TOK"])
+    called = {}
+
+    def fake_cmd_set_zalo_token(token):
+        called["token"] = token
+        return 0
+
+    monkeypatch.setattr(main_module, "cmd_set_zalo_token", fake_cmd_set_zalo_token)
+    assert main_module.main() == 0
+    assert called == {"token": "TOK"}
+
+
+def test_cmd_set_zalo_token_invokes_keyring_setter(monkeypatch, capsys):
+    captured = {}
+    monkeypatch.setattr(
+        "whosathere.notify.zalo.set_zalo_token",
+        lambda tok: captured.setdefault("token", tok),
+    )
+    assert main_module.cmd_set_zalo_token("hunter2") == 0
+    assert captured == {"token": "hunter2"}
+    assert "Credential Manager" in capsys.readouterr().out
+
+
 def test_set_email_password_subcommand_routes_to_cmd(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["whosathere", "set-email-password", "secret"])
     called = {}

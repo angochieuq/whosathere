@@ -12,6 +12,7 @@ so headless CI never touches a display.
 from whosathere.notify.base import Alert
 from whosathere.notify.email import EmailNotifier, set_email_password
 from whosathere.notify.telegram import TelegramNotifier, set_telegram_token
+from whosathere.notify.zalo import ZaloNotifier, set_zalo_token
 
 SHOTS = 8
 
@@ -74,6 +75,31 @@ def send_test_telegram(token: str, chat_id: str) -> tuple[bool, str]:
     """
     try:
         TelegramNotifier(chat_id, token).send(Alert("WhoSatHere", "Test OK ✅", None))
+        return True, "✔ Gửi thành công / Sent OK"
+    except Exception:
+        return False, "✖ Không gửi được — kiểm tra token/chat id / Send failed — check token/chat id"
+
+
+def save_zalo_settings(token: str, chat_id: str, config_path=None) -> None:
+    """Store the Zalo bot token in the OS credential manager and persist
+    chat_id + zalo.enabled=True in config.yaml. Extracted from the wizard so
+    it can be unit tested without tkinter.
+    """
+    from whosathere.config import load_config, save_config
+
+    set_zalo_token(token)
+    cfg = load_config(config_path)
+    cfg.zalo.enabled = True
+    cfg.zalo.chat_id = chat_id
+    save_config(cfg, config_path)
+
+
+def send_test_zalo(token: str, chat_id: str) -> tuple[bool, str]:
+    """Send a test alert. Returns (ok, message) -- message is always safe to
+    display (never contains the raw exception, which could leak the token).
+    """
+    try:
+        ZaloNotifier(chat_id, token).send(Alert("WhoSatHere", "Test OK ✅", None))
         return True, "✔ Gửi thành công / Sent OK"
     except Exception:
         return False, "✖ Không gửi được — kiểm tra token/chat id / Send failed — check token/chat id"
@@ -282,11 +308,14 @@ def run_setup_wizard() -> bool:
             notebook.pack(fill="both", expand=True, pady=(0, 8))
 
             telegram_tab = ttk.Frame(notebook)
+            zalo_tab = ttk.Frame(notebook)
             email_tab = ttk.Frame(notebook)
             notebook.add(telegram_tab, text="Telegram")
+            notebook.add(zalo_tab, text="Zalo")
             notebook.add(email_tab, text="Email")
 
             self._build_telegram_tab(telegram_tab)
+            self._build_zalo_tab(zalo_tab)
             self._build_email_tab(email_tab)
 
             nav = ttk.Frame(f)
@@ -340,6 +369,61 @@ def run_setup_wizard() -> bool:
                 side="left"
             )
             ttk.Button(btn_row, text="Lưu / Save", command=self._save_telegram).pack(
+                side="left", padx=(8, 0)
+            )
+
+        def _build_zalo_tab(self, f):
+            howto = [
+                (
+                    "1. Mở bot.zaloplatforms.com trên máy tính, dùng Zalo trên điện thoại quét mã QR để đăng nhập.",
+                    "Open bot.zaloplatforms.com on your computer, scan the QR code with Zalo on your phone to sign in.",
+                ),
+                (
+                    "2. Tạo bot mới, đặt tên — Zalo sẽ nhắn cho bạn token của bot (dạng số:chuỗi bí mật).",
+                    "Create a new bot, name it — Zalo will message you the bot token (format id:secret).",
+                ),
+                (
+                    "3. Mở Zalo, chat (nhắn bất kỳ tin gì) với bot vừa tạo để nó biết chat id của bạn.",
+                    "Open Zalo, send the bot any message so it learns your chat id.",
+                ),
+                (
+                    "4. Dán token vào ô bên dưới rồi bấm Gửi thử — nếu thành công, chat id sẽ hiện trong "
+                    "phản hồi getUpdates của bot (xem tài liệu bot.zaloplatforms.com) hoặc dán vào ô Chat ID.",
+                    "Paste the token below then Send test — the chat id shows up in the bot's getUpdates "
+                    "response (see bot.zaloplatforms.com docs) once you've messaged the bot; paste it into "
+                    "the Chat ID field.",
+                ),
+            ]
+            for vi, en in howto:
+                self._bi(f, vi, en, wraplength=480).pack(anchor="w", pady=2)
+
+            token_row = ttk.Frame(f)
+            token_row.pack(anchor="w", fill="x", pady=(12, 4))
+            ttk.Label(token_row, text="Bot token:").pack(side="left")
+            self._zalo_token_var = tk.StringVar()
+            ttk.Entry(token_row, textvariable=self._zalo_token_var, show="*", width=36).pack(
+                side="left", padx=(8, 0)
+            )
+
+            chat_row = ttk.Frame(f)
+            chat_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(chat_row, text="Chat ID:").pack(side="left")
+            self._zalo_chat_id_var = tk.StringVar()
+            ttk.Entry(chat_row, textvariable=self._zalo_chat_id_var, width=24).pack(
+                side="left", padx=(8, 0)
+            )
+
+            self._zalo_result_var = tk.StringVar(value="")
+            ttk.Label(f, textvariable=self._zalo_result_var, wraplength=480).pack(
+                anchor="w", pady=4
+            )
+
+            btn_row = ttk.Frame(f)
+            btn_row.pack(anchor="w", pady=8)
+            ttk.Button(btn_row, text="Gửi thử / Send test", command=self._send_test_zalo).pack(
+                side="left"
+            )
+            ttk.Button(btn_row, text="Lưu / Save", command=self._save_zalo).pack(
                 side="left", padx=(8, 0)
             )
 
@@ -444,6 +528,36 @@ def run_setup_wizard() -> bool:
             except Exception:
                 log.exception("failed to save telegram settings")
                 self._telegram_result_var.set(
+                    "Không lưu được — thử lại / Failed to save — try again"
+                )
+                return
+            self._show_page(4)
+
+        def _send_test_zalo(self):
+            token = self._zalo_token_var.get().strip()
+            chat_id = self._zalo_chat_id_var.get().strip()
+            if not token or not chat_id:
+                self._zalo_result_var.set("Nhập token và chat id trước / Enter token and chat id first")
+                return
+            self._zalo_result_var.set("Đang gửi… / Sending…")
+
+            def worker():
+                ok, msg = send_test_zalo(token, chat_id)
+                self.root.after(0, lambda: self._zalo_result_var.set(msg))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _save_zalo(self):
+            token = self._zalo_token_var.get().strip()
+            chat_id = self._zalo_chat_id_var.get().strip()
+            if not token or not chat_id:
+                self._zalo_result_var.set("Nhập token và chat id trước / Enter token and chat id first")
+                return
+            try:
+                save_zalo_settings(token, chat_id)
+            except Exception:
+                log.exception("failed to save zalo settings")
+                self._zalo_result_var.set(
                     "Không lưu được — thử lại / Failed to save — try again"
                 )
                 return

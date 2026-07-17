@@ -43,6 +43,14 @@ def cmd_set_token(token: str) -> int:
     return 0
 
 
+def cmd_set_zalo_token(token: str) -> int:
+    from whosathere.notify.zalo import set_zalo_token
+
+    set_zalo_token(token)
+    print("zalo token stored in Windows Credential Manager")
+    return 0
+
+
 def cmd_set_email_password(password: str) -> int:
     from whosathere.notify.email import set_email_password
 
@@ -113,6 +121,7 @@ def cmd_run() -> int:
     from whosathere.notify.email import EmailNotifier, get_email_password
     from whosathere.notify.telegram import TelegramNotifier, get_telegram_token
     from whosathere.notify.webhook import WebhookNotifier
+    from whosathere.notify.zalo import ZaloNotifier, get_zalo_token
     from whosathere.policy.engine import PolicyEngine, State
     from whosathere.triggers.windows import WindowsSessionTrigger
     from whosathere.vision.face import FaceMatcher, FacePipeline
@@ -155,6 +164,22 @@ def cmd_run() -> int:
             print(
                 "warning: telegram enabled but no token (keyring may be unavailable); "
                 "run: whosathere set-telegram-token <TOKEN>",
+                file=sys.stderr,
+            )
+    if cfg.zalo.enabled:
+        try:
+            zalo_token = get_zalo_token()
+        except Exception:
+            log.exception("failed to read zalo token from keyring")
+            zalo_token = None
+        if zalo_token:
+            notifiers.append(ZaloNotifier(cfg.zalo.chat_id, zalo_token))
+        else:
+            print(
+                "warning: zalo enabled but no token (keyring may be unavailable); "
+                "run: whosathere set-zalo-token <TOKEN> / "
+                "canh bao: da bat zalo nhung chua co token; "
+                "chay: whosathere set-zalo-token <TOKEN>",
                 file=sys.stderr,
             )
     if cfg.email.enabled and cfg.email.smtp_host and cfg.email.to:
@@ -261,6 +286,8 @@ def main() -> int:
     e.add_argument("--name", required=True)
     t = sub.add_parser("set-telegram-token")
     t.add_argument("token")
+    z = sub.add_parser("set-zalo-token")
+    z.add_argument("token")
     ep = sub.add_parser("set-email-password")
     ep.add_argument("password")
     sub.add_parser("calibrate")
@@ -281,6 +308,8 @@ def main() -> int:
         return cmd_enroll(args.name)
     if args.cmd == "set-telegram-token":
         return cmd_set_token(args.token)
+    if args.cmd == "set-zalo-token":
+        return cmd_set_zalo_token(args.token)
     if args.cmd == "set-email-password":
         return cmd_set_email_password(args.password)
     if args.cmd == "calibrate":

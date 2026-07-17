@@ -6,6 +6,7 @@ from whosathere.notify.base import Alert, Dispatcher
 from whosathere.notify.email import EmailNotifier
 from whosathere.notify.telegram import TelegramNotifier
 from whosathere.notify.webhook import WebhookNotifier
+from whosathere.notify.zalo import ZaloNotifier
 
 
 class FlakyNotifier:
@@ -55,6 +56,42 @@ def test_telegram_send_failure_redacts_token(httpx_mock):
     )
     with pytest.raises(RuntimeError) as excinfo:
         TelegramNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
+    assert "TOK" not in str(excinfo.value)
+
+
+def test_zalo_text_only(httpx_mock):
+    httpx_mock.add_response(
+        url="https://bot-api.zaloplatforms.com/botTOK/sendMessage", json={"ok": True}
+    )
+    ZaloNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
+    import json
+
+    body = json.loads(httpx_mock.get_request().read())
+    assert body == {"chat_id": "42", "text": "Alert\ncamera lost"}
+
+
+def test_zalo_with_photo_falls_back_to_text_with_note(httpx_mock):
+    """Zalo's sendPhoto only accepts a public image URL, not raw bytes, so a
+    photo alert must still go out as text (never silently dropped) with a
+    note pointing at the incident folder."""
+    httpx_mock.add_response(
+        url="https://bot-api.zaloplatforms.com/botTOK/sendMessage", json={"ok": True}
+    )
+    ZaloNotifier(chat_id="42", token="TOK").send(Alert("Alert", "stranger", b"jpegbytes"))
+    import json
+
+    body = json.loads(httpx_mock.get_request().read())
+    assert body["chat_id"] == "42"
+    assert "Alert\nstranger" in body["text"]
+    assert "incident folder" in body["text"]
+
+
+def test_zalo_send_failure_redacts_token(httpx_mock):
+    httpx_mock.add_response(
+        url="https://bot-api.zaloplatforms.com/botTOK/sendMessage", status_code=500
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        ZaloNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
     assert "TOK" not in str(excinfo.value)
 
 
