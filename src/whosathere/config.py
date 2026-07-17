@@ -45,3 +45,16 @@ def load_config(path: Path | None = None) -> Config:
 def save_config(cfg: Config, path: Path | None = None) -> None:
     p = path or config_path()
     p.write_text(yaml.safe_dump(cfg.model_dump(), sort_keys=False), encoding="utf-8")
+
+
+def ensure_config(path: Path | None = None) -> Path:
+    """Create config.yaml with defaults if it doesn't exist yet; return its path.
+
+    load_config() stays pure (never writes); this is the one place that
+    materializes the file so `%LOCALAPPDATA%\\WhoSatHere\\config.yaml`
+    actually exists for users to edit, as the README instructs.
+    """
+    p = path or config_path()
+    if not p.exists():
+        save_config(Config(), p)
+    return p

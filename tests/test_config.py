@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from whosathere.config import Config, load_config
+from whosathere.config import Config, ensure_config, load_config
 
 
 def test_defaults():
@@ -29,3 +29,27 @@ def test_load_roundtrip(tmp_path: Path):
     assert cfg.frame_interval_s == 2.0
     assert cfg.telegram.enabled is True
     assert cfg.telegram.chat_id == "123"
+
+
+def test_ensure_config_creates_default_file_when_missing(tmp_path: Path):
+    p = tmp_path / "config.yaml"
+    assert not p.exists()
+    result = ensure_config(p)
+    assert result == p
+    assert p.exists()
+    cfg = load_config(p)
+    assert cfg == Config()
+
+
+def test_ensure_config_does_not_overwrite_existing_file(tmp_path: Path):
+    p = tmp_path / "config.yaml"
+    p.write_text("frame_interval_s: 9.0\n")
+    ensure_config(p)
+    cfg = load_config(p)
+    assert cfg.frame_interval_s == 9.0
+
+
+def test_load_config_stays_pure_and_does_not_write(tmp_path: Path):
+    p = tmp_path / "config.yaml"
+    load_config(p)
+    assert not p.exists()

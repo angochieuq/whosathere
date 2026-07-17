@@ -41,3 +41,24 @@ def test_trigger_can_restart():
         t.stop()
         t._thread.join(timeout=5)
         assert not t._thread.is_alive()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="win32 message pump")
+def test_start_surfaces_setup_failure_instead_of_dying_silently(monkeypatch):
+    import win32ts
+
+    from whosathere.triggers.windows import WindowsSessionTrigger
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("simulated WTS failure")
+
+    monkeypatch.setattr(win32ts, "WTSRegisterSessionNotification", boom)
+
+    t = WindowsSessionTrigger()
+    t.start(lambda: None, lambda: None)  # start() waits for _ready internally
+    assert t.error is not None
+    assert "simulated WTS failure" in str(t.error)
+    assert t._hwnd is None
+    t._thread.join(timeout=5)
+    assert not t._thread.is_alive()
+    t.stop()  # must not hang or raise even though setup never completed

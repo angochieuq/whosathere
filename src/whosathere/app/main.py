@@ -3,7 +3,7 @@ import logging
 import sys
 import time
 
-from whosathere.config import app_data_dir, load_config
+from whosathere.config import app_data_dir, config_path, ensure_config, load_config
 
 
 def cmd_enroll(name: str) -> int:
@@ -11,6 +11,12 @@ def cmd_enroll(name: str) -> int:
     from whosathere.enroll.store import OwnerStore
     from whosathere.enroll.wizard import run_enrollment
     from whosathere.vision.face import FacePipeline
+
+    cfg_path = config_path()
+    created = not cfg_path.exists()
+    ensure_config()
+    if created:
+        print(f"created default config at {cfg_path}")
 
     camera = Camera()
     n = run_enrollment(name, camera, FacePipeline(), OwnerStore(app_data_dir() / "owners.npz"))
@@ -71,6 +77,12 @@ def cmd_run() -> int:
     from whosathere.vision.face import FaceMatcher, FacePipeline
     from whosathere.vision.gate import MotionGate
 
+    cfg_path = config_path()
+    created = not cfg_path.exists()
+    ensure_config()
+    if created:
+        print(f"created default config at {cfg_path}")
+
     cfg = load_config()
     try:
         owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
@@ -97,9 +109,10 @@ def cmd_run() -> int:
         notifiers.append(WebhookNotifier(cfg.webhook_url))
 
     incidents_dir = app_data_dir() / "incidents"
+    camera = Camera()
     agent = Agent(
         config=cfg,
-        camera=Camera(),
+        camera=camera,
         pipeline=FacePipeline(),
         matcher=FaceMatcher(owners, cfg.match_threshold),
         gate=MotionGate(),
@@ -110,6 +123,12 @@ def cmd_run() -> int:
 
     trigger = WindowsSessionTrigger()
     trigger.start(on_lock=agent.on_lock, on_unlock=agent.on_unlock)
+    if getattr(trigger, "error", None):
+        print(
+            "warning: session lock detection unavailable — use tray Arm / "
+            "khong bat duoc su kien khoa may - dung menu Arm tren tray",
+            file=sys.stderr,
+        )
 
     running = True
 
@@ -128,6 +147,7 @@ def cmd_run() -> int:
         tray.refresh(agent.policy.state is not State.DISARMED, agent.camera_ok)
         time.sleep(cfg.frame_interval_s)
     trigger.stop()
+    camera.close()
     return 0
 
 
