@@ -43,6 +43,14 @@ def cmd_set_token(token: str) -> int:
     return 0
 
 
+def cmd_set_email_password(password: str) -> int:
+    from whosathere.notify.email import set_email_password
+
+    set_email_password(password)
+    print("email password stored in Windows Credential Manager")
+    return 0
+
+
 def cmd_faces(action: str, name: str | None = None) -> int:
     from whosathere.enroll.store import OwnerStore
 
@@ -102,6 +110,7 @@ def cmd_run() -> int:
     from whosathere.enroll.store import NoOwnersError, OwnerStore
     from whosathere.incident.recorder import IncidentRecorder
     from whosathere.notify.base import Dispatcher
+    from whosathere.notify.email import EmailNotifier, get_email_password
     from whosathere.notify.telegram import TelegramNotifier, get_telegram_token
     from whosathere.notify.webhook import WebhookNotifier
     from whosathere.policy.engine import PolicyEngine, State
@@ -146,6 +155,22 @@ def cmd_run() -> int:
             print(
                 "warning: telegram enabled but no token (keyring may be unavailable); "
                 "run: whosathere set-telegram-token <TOKEN>",
+                file=sys.stderr,
+            )
+    if cfg.email.enabled and cfg.email.smtp_host and cfg.email.to:
+        try:
+            password = get_email_password()
+        except Exception:
+            log.exception("failed to read email password from keyring")
+            password = None
+        if password:
+            notifiers.append(EmailNotifier(cfg.email, password))
+        else:
+            print(
+                "warning: email enabled but no password (keyring may be unavailable); "
+                "run: whosathere set-email-password <PASSWORD> / "
+                "canh bao: da bat email nhung chua co mat khau; "
+                "chay: whosathere set-email-password <PASSWORD>",
                 file=sys.stderr,
             )
     if cfg.webhook_url:
@@ -236,6 +261,8 @@ def main() -> int:
     e.add_argument("--name", required=True)
     t = sub.add_parser("set-telegram-token")
     t.add_argument("token")
+    ep = sub.add_parser("set-email-password")
+    ep.add_argument("password")
     sub.add_parser("calibrate")
     sub.add_parser("setup")
     a = sub.add_parser("autostart")
@@ -254,6 +281,8 @@ def main() -> int:
         return cmd_enroll(args.name)
     if args.cmd == "set-telegram-token":
         return cmd_set_token(args.token)
+    if args.cmd == "set-email-password":
+        return cmd_set_email_password(args.password)
     if args.cmd == "calibrate":
         return cmd_calibrate()
     if args.cmd == "setup":

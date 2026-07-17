@@ -57,10 +57,10 @@ Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵ
 
 **Cách 1 (khuyên dùng): double-click `whosathere.exe`.** Nếu chưa đăng ký
 khuôn mặt nào, một wizard thiết lập lần đầu sẽ tự hướng dẫn bạn đăng ký mặt
-qua camera preview trực tiếp, tuỳ chọn cấu hình cảnh báo Telegram (có nút
-"gửi thử"), và bật khởi động cùng Windows — không cần dùng dòng lệnh. Bạn có
-thể mở lại wizard bất cứ lúc nào bằng `whosathere setup` (hoặc
-`whosathere-cli.exe setup` với bản đóng gói).
+qua camera preview trực tiếp, tuỳ chọn cấu hình cảnh báo Telegram và/hoặc
+Email (mỗi cái đều có nút "gửi thử" riêng), và bật khởi động cùng Windows —
+không cần dùng dòng lệnh. Bạn có thể mở lại wizard bất cứ lúc nào bằng
+`whosathere setup` (hoặc `whosathere-cli.exe setup` với bản đóng gói).
 
 **Cách 2 (dòng lệnh):**
 
@@ -101,7 +101,26 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `arm_on_lock` | `true` | Tự động bật canh khi Windows khóa phiên (ngoài việc tự bật canh thủ công từ tray). |
 | `telegram.enabled` | `false` | Có gửi cảnh báo qua notifier Telegram hay không. |
 | `telegram.chat_id` | `""` | Chat ID Telegram để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-telegram-token`, không bao giờ nằm trong file này). |
+| `email.enabled` | `false` | Có gửi cảnh báo qua notifier email (SMTP) hay không. |
+| `email.smtp_host` | `""` | Tên host của SMTP server (ví dụ `smtp.gmail.com`). |
+| `email.smtp_port` | `587` | Cổng SMTP server (587 cho STARTTLS). |
+| `email.username` | `""` | Tài khoản đăng nhập SMTP, cũng được dùng làm địa chỉ `From`. |
+| `email.to` | `""` | Địa chỉ nhận cảnh báo. |
+| `email.use_tls` | `true` | Có dùng STARTTLS sau khi kết nối hay không (mật khẩu SMTP được lưu riêng qua `whosathere set-email-password`, không bao giờ nằm trong file này). |
 | `webhook_url` | `""` | Nếu được đặt, sự kiện incident cũng được POST dưới dạng JSON tới URL này (hoạt động với ntfy, Discord, Slack, hoặc receiver tự viết). |
+
+### Cảnh báo qua Email
+
+WhoSatHere có thể gửi cảnh báo qua SMTP thuần (dùng `smtplib`/`email` có sẵn
+trong Python, không cần thêm thư viện) như một lựa chọn thay thế hoặc bổ
+sung cho Telegram. Lưu mật khẩu SMTP bằng lệnh
+`whosathere set-email-password <MẬT_KHẨU>` (Windows Credential Manager —
+không bao giờ ghi vào `config.yaml`), sau đó thiết lập các trường `email.*`
+trong config như bảng trên. Nếu dùng Gmail, bạn cần **App Password** thay vì
+mật khẩu tài khoản thông thường: bật 2-Step Verification rồi tạo App
+Password tại [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+Tab Email trong wizard thiết lập sẽ làm giúp bạn toàn bộ việc này, kể cả nút
+"gửi thử".
 
 ## Riêng tư & Đạo đức
 
@@ -140,7 +159,7 @@ về đỏ/xanh ngay khi camera hoạt động lại.
 - Hỗ trợ macOS và Linux (macOS qua thông báo `screenIsLocked` và quyền camera TCC; Linux qua sự kiện phiên logind DBus).
 - Trigger tùy chọn khi nhập sai mật khẩu (Windows Security Event 4625), cho môi trường có sẵn điều kiện này.
 - Liveness detection để giảm rủi ro bị lừa bằng ảnh in.
-- Thêm notifier: email (SMTP), Discord native, ntfy.
+- Thêm notifier: Discord native, ntfy.
 - Mã hóa DPAPI cho timeline incident khi lưu trữ.
 - Bộ cài đặt Windows Inno Setup chính thức, để người dùng cuối không cần cài Python.
 

@@ -20,8 +20,9 @@ machine with a working webcam.
 The wizard (`src/whosathere/app/setup_wizard.py`) is the primary onboarding
 path for non-technical users double-clicking the packaged `.exe`. It has no
 automated GUI test coverage (only its extracted logic --
-`EnrollCollector`/`save_telegram_settings`/`send_test_telegram` -- is unit
-tested), so walk through it manually before a release:
+`EnrollCollector`/`save_telegram_settings`/`send_test_telegram`/
+`save_email_settings`/`send_test_email` -- is unit tested), so walk through
+it manually before a release:
 
 - [ ] Delete `%LOCALAPPDATA%\WhoSatHere\owners.npz` (and back up first if you
       care about your existing enrollment).
@@ -49,17 +50,30 @@ tested), so walk through it manually before a release:
       Retry; clicking it opens the Windows camera privacy settings page
       directly (`ms-settings:privacy-webcam`). Turn the toggle back **on**
       and click **Retry**: the live preview resumes.
-- [ ] Click **Next** to page 3 (Telegram, optional): paste a bot token and
-      chat id, click **Gửi thử / Send test** — expect a ✔ result and the
-      test message to arrive in Telegram. Try an invalid token: expect a
-      generic "Không gửi được — kiểm tra token/chat id" message with **no**
-      raw exception text or token shown anywhere.
-- [ ] Click **Lưu / Save** — expect it to advance to page 4. Confirm
-      `config.yaml` now has `telegram.enabled: true` and the chat id, and
-      that the token itself is **not** in `config.yaml` (it went to the OS
-      credential manager).
-- [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip Telegram
-      entirely and still reach page 4.
+- [ ] Click **Next** to page 3 (Alerts, optional): the page has two tabs,
+      **Telegram** and **Email**.
+- [ ] Telegram tab: paste a bot token and chat id, click **Gửi thử / Send
+      test** — expect a ✔ result and the test message to arrive in
+      Telegram. Try an invalid token: expect a generic "Không gửi được —
+      kiểm tra token/chat id" message with **no** raw exception text or
+      token shown anywhere.
+- [ ] Click **Lưu / Save** on the Telegram tab — expect it to advance to
+      page 4. Confirm `config.yaml` now has `telegram.enabled: true` and the
+      chat id, and that the token itself is **not** in `config.yaml` (it
+      went to the OS credential manager).
+- [ ] Email tab: configure a real SMTP account (e.g. a Gmail address with an
+      App Password — see the on-screen hint), fill in host/port/login
+      email/password/send-to, click **Gửi thử / Send test** — expect a ✔
+      result and a real email to arrive with subject **"WhoSatHere"**
+      shortly after. Try a wrong password: expect a generic "Không gửi được
+      — kiểm tra thông tin SMTP" message with **no** raw exception text or
+      password shown anywhere.
+- [ ] Click **Lưu / Save** on the Email tab — expect it to advance to page
+      4. Confirm `config.yaml` now has `email.enabled: true` plus the
+      host/port/username/to/use_tls fields, and that the password itself is
+      **not** in `config.yaml` (it went to the OS credential manager).
+- [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip both
+      Telegram and Email entirely and still reach page 4.
 - [ ] Page 4 (Done): read the tray color legend, optionally check **Start
       with Windows**, click **Hoàn tất & chạy / Finish & run**.
 - [ ] **Expect:** the wizard window closes and the tray app starts normally
@@ -96,6 +110,31 @@ telegram:
   enabled: true
   chat_id: "<your chat id>"
 ```
+
+## 2b. Store the SMTP password (email alerts)
+
+```bash
+whosathere set-email-password <YOUR_SMTP_PASSWORD_OR_APP_PASSWORD>
+```
+
+- [ ] Command reports the password was stored in Windows Credential Manager.
+- [ ] Password does **not** appear in `%LOCALAPPDATA%\WhoSatHere\config.yaml`.
+
+Edit `config.yaml` and set:
+
+```yaml
+email:
+  enabled: true
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  username: "you@gmail.com"
+  to: "you@gmail.com"
+  use_tls: true
+```
+
+- [ ] Run `whosathere run` and trigger an incident (see step 4 below):
+      confirm an email arrives with subject **"WhoSatHere"** and the
+      webcam photo attached.
 
 ## 3. Calibrate (optional but recommended)
 

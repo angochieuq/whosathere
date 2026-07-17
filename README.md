@@ -57,10 +57,10 @@ Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) i
 
 **Option 1 (recommended): double-click `whosathere.exe`.** If no face has been
 enrolled yet, a first-run setup wizard walks you through enrolling your face
-via a live camera preview, optionally wiring up Telegram alerts (with a
-"send test" button), and turning on start-with-Windows — no terminal
-required. You can re-open it any time with `whosathere setup` (or
-`whosathere-cli.exe setup` from the packaged build).
+via a live camera preview, optionally wiring up Telegram and/or email alerts
+(each with its own "send test" button), and turning on start-with-Windows —
+no terminal required. You can re-open it any time with `whosathere setup`
+(or `whosathere-cli.exe setup` from the packaged build).
 
 **Option 2 (command line):**
 
@@ -101,7 +101,25 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `arm_on_lock` | `true` | Automatically arm when Windows locks the session (in addition to manual arm from the tray). |
 | `telegram.enabled` | `false` | Whether to send alerts via the Telegram notifier. |
 | `telegram.chat_id` | `""` | Telegram chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-telegram-token`, never in this file). |
+| `email.enabled` | `false` | Whether to send alerts via the email (SMTP) notifier. |
+| `email.smtp_host` | `""` | SMTP server hostname (e.g. `smtp.gmail.com`). |
+| `email.smtp_port` | `587` | SMTP server port (587 for STARTTLS). |
+| `email.username` | `""` | SMTP login, also used as the `From` address. |
+| `email.to` | `""` | Address alerts are sent to. |
+| `email.use_tls` | `true` | Whether to issue STARTTLS after connecting (the SMTP password itself is stored separately via `whosathere set-email-password`, never in this file). |
 | `webhook_url` | `""` | If set, incident events are also POSTed as JSON to this URL (works with ntfy, Discord, Slack, or your own receiver). |
+
+### Email alerts
+
+WhoSatHere can send alerts over plain SMTP (stdlib `smtplib`/`email`, no
+extra dependencies) as an alternative or addition to Telegram. Store the
+SMTP password with `whosathere set-email-password <PASSWORD>` (Windows
+Credential Manager — never written to `config.yaml`), then set `email.*` in
+the config as above. If you use Gmail, you'll need an **App Password**
+rather than your normal account password: turn on 2-Step Verification, then
+create one at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+The setup wizard's Email tab does all of this for you, including a "send
+test" button.
 
 ## Privacy & Ethics
 
@@ -143,7 +161,7 @@ reachable again.
 - macOS and Linux support (macOS via `screenIsLocked` notifications and TCC camera permission; Linux via logind DBus session events).
 - Optional failed-password trigger (Windows Security Event 4625), for environments where that's available.
 - Liveness detection to reduce photo-spoofing risk.
-- More notifiers: email (SMTP), native Discord, ntfy.
+- More notifiers: native Discord, ntfy.
 - DPAPI-based encryption of the incident timeline at rest.
 - A proper Inno Setup Windows installer, so end users don't need Python.
 

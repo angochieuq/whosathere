@@ -14,6 +14,12 @@ def test_defaults():
     assert cfg.incident_quota_mb == 500
     assert cfg.arm_on_lock is True
     assert cfg.telegram.enabled is False
+    assert cfg.email.enabled is False
+    assert cfg.email.smtp_host == ""
+    assert cfg.email.smtp_port == 587
+    assert cfg.email.username == ""
+    assert cfg.email.to == ""
+    assert cfg.email.use_tls is True
     assert cfg.webhook_url == ""
 
 

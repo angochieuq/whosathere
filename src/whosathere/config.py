@@ -10,6 +10,15 @@ class TelegramConfig(BaseModel):
     chat_id: str = ""
 
 
+class EmailConfig(BaseModel):
+    enabled: bool = False
+    smtp_host: str = ""
+    smtp_port: int = 587
+    username: str = ""  # SMTP login; also used as the From address
+    to: str = ""
+    use_tls: bool = True  # STARTTLS
+
+
 class Config(BaseModel):
     frame_interval_s: float = 1.5
     suspect_frames: int = 3
@@ -20,6 +29,7 @@ class Config(BaseModel):
     incident_quota_mb: int = 500
     arm_on_lock: bool = True
     telegram: TelegramConfig = TelegramConfig()
+    email: EmailConfig = EmailConfig()
     webhook_url: str = ""
 
 

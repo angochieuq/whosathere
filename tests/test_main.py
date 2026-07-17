@@ -108,3 +108,27 @@ def test_cmd_faces_remove_missing_returns_1(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(main_module, "app_data_dir", lambda: tmp_path)
     assert main_module.cmd_faces("remove", "nobody") == 1
     assert "not found" in capsys.readouterr().out
+
+
+def test_set_email_password_subcommand_routes_to_cmd(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["whosathere", "set-email-password", "secret"])
+    called = {}
+
+    def fake_cmd_set_email_password(password):
+        called["password"] = password
+        return 0
+
+    monkeypatch.setattr(main_module, "cmd_set_email_password", fake_cmd_set_email_password)
+    assert main_module.main() == 0
+    assert called == {"password": "secret"}
+
+
+def test_cmd_set_email_password_invokes_keyring_setter(monkeypatch, capsys):
+    captured = {}
+    monkeypatch.setattr(
+        "whosathere.notify.email.set_email_password",
+        lambda pw: captured.setdefault("password", pw),
+    )
+    assert main_module.cmd_set_email_password("hunter2") == 0
+    assert captured == {"password": "hunter2"}
+    assert "Credential Manager" in capsys.readouterr().out

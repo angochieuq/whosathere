@@ -1,8 +1,14 @@
 import numpy as np
 import pytest
 
-from whosathere.app.setup_wizard import EnrollCollector, save_telegram_settings, send_test_telegram
-from whosathere.config import load_config
+from whosathere.app.setup_wizard import (
+    EnrollCollector,
+    save_email_settings,
+    save_telegram_settings,
+    send_test_email,
+    send_test_telegram,
+)
+from whosathere.config import EmailConfig, load_config
 from whosathere.enroll.store import OwnerStore
 
 
@@ -112,6 +118,94 @@ def test_send_test_telegram_failure_never_leaks_token(httpx_mock):
     ok, msg = send_test_telegram("SECRETTOKEN", "42")
     assert ok is False
     assert "SECRETTOKEN" not in msg
+
+
+def test_save_email_settings_stores_password_and_config(tmp_path, monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        "whosathere.app.setup_wizard.set_email_password",
+        lambda pw: captured.setdefault("password", pw),
+    )
+    cfg_path = tmp_path / "config.yaml"
+
+    save_email_settings(
+        "smtp.example.com",
+        587,
+        "me@example.com",
+        "MYPASSWORD",
+        "you@example.com",
+        True,
+        config_path=cfg_path,
+    )
+
+    assert captured["password"] == "MYPASSWORD"
+    cfg = load_config(cfg_path)
+    assert cfg.email.enabled is True
+    assert cfg.email.smtp_host == "smtp.example.com"
+    assert cfg.email.smtp_port == 587
+    assert cfg.email.username == "me@example.com"
+    assert cfg.email.to == "you@example.com"
+    assert cfg.email.use_tls is True
+
+
+def test_save_email_settings_never_writes_password_to_config_file(tmp_path, monkeypatch):
+    monkeypatch.setattr("whosathere.app.setup_wizard.set_email_password", lambda pw: None)
+    cfg_path = tmp_path / "config.yaml"
+
+    save_email_settings(
+        "smtp.example.com",
+        587,
+        "me@example.com",
+        "SUPER-SECRET-PASSWORD",
+        "you@example.com",
+        True,
+        config_path=cfg_path,
+    )
+
+    assert "SUPER-SECRET-PASSWORD" not in cfg_path.read_text(encoding="utf-8")
+
+
+class _FakeSMTP:
+    """Minimal smtplib.SMTP stand-in shared by the send_test_email tests
+    below -- no real network connection is ever attempted."""
+
+    fail_message: str | None = None
+
+    def __init__(self, host, port, timeout=None):
+        pass
+
+    def starttls(self):
+        pass
+
+    def login(self, user, password):
+        if self.fail_message:
+            raise Exception(self.fail_message)
+
+    def send_message(self, msg):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_send_test_email_success(monkeypatch):
+    monkeypatch.setattr("whosathere.notify.email.smtplib.SMTP", _FakeSMTP)
+    cfg = EmailConfig(smtp_host="smtp.example.com", username="me@example.com", to="you@example.com")
+    send_test_email(cfg, "pw")  # must not raise
+
+
+def test_send_test_email_failure_never_leaks_password(monkeypatch):
+    class FailingSMTP(_FakeSMTP):
+        fail_message = "535 bad password SECRETPW"
+
+    monkeypatch.setattr("whosathere.notify.email.smtplib.SMTP", FailingSMTP)
+    cfg = EmailConfig(smtp_host="smtp.example.com", username="me@example.com", to="you@example.com")
+    with pytest.raises(RuntimeError) as excinfo:
+        send_test_email(cfg, "SECRETPW")
+    assert "SECRETPW" not in str(excinfo.value)
 
 
 def test_setup_wizard_module_does_not_import_tkinter():

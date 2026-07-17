@@ -10,6 +10,7 @@ so headless CI never touches a display.
 """
 
 from whosathere.notify.base import Alert
+from whosathere.notify.email import EmailNotifier, set_email_password
 from whosathere.notify.telegram import TelegramNotifier, set_telegram_token
 
 SHOTS = 8
@@ -78,6 +79,41 @@ def send_test_telegram(token: str, chat_id: str) -> tuple[bool, str]:
         return False, "✖ Không gửi được — kiểm tra token/chat id / Send failed — check token/chat id"
 
 
+def save_email_settings(
+    smtp_host: str,
+    port: int,
+    username: str,
+    password: str,
+    to: str,
+    use_tls: bool,
+    config_path=None,
+) -> None:
+    """Store the SMTP password in the OS credential manager and persist the
+    rest of the email settings + email.enabled=True in config.yaml. Extracted
+    from the wizard so it can be unit tested without tkinter.
+    """
+    from whosathere.config import load_config, save_config
+
+    set_email_password(password)
+    cfg = load_config(config_path)
+    cfg.email.enabled = True
+    cfg.email.smtp_host = smtp_host
+    cfg.email.smtp_port = port
+    cfg.email.username = username
+    cfg.email.to = to
+    cfg.email.use_tls = use_tls
+    save_config(cfg, config_path)
+
+
+def send_test_email(cfg: "EmailConfig", password: str | None) -> None:
+    """Send a test alert over the given (not-yet-saved) email config. Raises
+    on failure -- the exception text may contain internal detail (though
+    never the password, which EmailNotifier redacts), so GUI callers must
+    catch it and show a generic message, never the raw exception text.
+    """
+    EmailNotifier(cfg, password).send(Alert("WhoSatHere", "Test OK ✅", None))
+
+
 def run_setup_wizard() -> bool:
     """Show the first-run wizard. Returns True if the user finished it
     (Finish & run), False if the window was closed early.
@@ -106,8 +142,8 @@ def run_setup_wizard() -> bool:
             # page 3 (telegram) state -- nothing persistent needed
 
             root.title("WhoSatHere — Thiết lập lần đầu / First-time setup")
-            root.geometry("560x460")
-            root.minsize(560, 460)
+            root.geometry("560x560")
+            root.minsize(560, 560)
             root.protocol("WM_DELETE_WINDOW", self._on_close)
 
             self._container = ttk.Frame(root)
@@ -229,7 +265,7 @@ def run_setup_wizard() -> bool:
         def _on_enroll_saved(self, name: str, n: int):
             self._next2_button.state(["!disabled"])
 
-        # ---------- page 3: telegram ----------
+        # ---------- page 3: alerts (telegram + email) ----------
 
         def _build_page3(self):
             f = ttk.Frame(self._container)
@@ -237,11 +273,32 @@ def run_setup_wizard() -> bool:
 
             self._bi(
                 f,
-                "Cảnh báo Telegram (tuỳ chọn)",
-                "Telegram alerts (optional)",
+                "Cảnh báo (tuỳ chọn)",
+                "Alerts (optional)",
                 bold=True,
             ).pack(anchor="w", pady=(0, 8))
 
+            notebook = ttk.Notebook(f)
+            notebook.pack(fill="both", expand=True, pady=(0, 8))
+
+            telegram_tab = ttk.Frame(notebook)
+            email_tab = ttk.Frame(notebook)
+            notebook.add(telegram_tab, text="Telegram")
+            notebook.add(email_tab, text="Email")
+
+            self._build_telegram_tab(telegram_tab)
+            self._build_email_tab(email_tab)
+
+            nav = ttk.Frame(f)
+            nav.pack(side="bottom", fill="x", pady=(12, 0))
+            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(2)).pack(
+                side="left"
+            )
+            ttk.Button(
+                nav, text="Bỏ qua / Skip", command=lambda: self._show_page(4)
+            ).pack(side="right")
+
+        def _build_telegram_tab(self, f):
             howto = [
                 ("1. Mở Telegram, chat với @BotFather.", "Open Telegram, chat with @BotFather."),
                 (
@@ -254,7 +311,7 @@ def run_setup_wizard() -> bool:
                 ),
             ]
             for vi, en in howto:
-                self._bi(f, vi, en).pack(anchor="w", pady=2)
+                self._bi(f, vi, en, wraplength=480).pack(anchor="w", pady=2)
 
             token_row = ttk.Frame(f)
             token_row.pack(anchor="w", fill="x", pady=(12, 4))
@@ -273,29 +330,96 @@ def run_setup_wizard() -> bool:
             )
 
             self._telegram_result_var = tk.StringVar(value="")
-            ttk.Label(f, textvariable=self._telegram_result_var, wraplength=500).pack(
+            ttk.Label(f, textvariable=self._telegram_result_var, wraplength=480).pack(
                 anchor="w", pady=4
             )
 
             btn_row = ttk.Frame(f)
             btn_row.pack(anchor="w", pady=8)
-            ttk.Button(btn_row, text="Gửi thử / Send test", command=self._send_test).pack(
+            ttk.Button(btn_row, text="Gửi thử / Send test", command=self._send_test_telegram).pack(
                 side="left"
             )
             ttk.Button(btn_row, text="Lưu / Save", command=self._save_telegram).pack(
                 side="left", padx=(8, 0)
             )
 
-            nav = ttk.Frame(f)
-            nav.pack(side="bottom", fill="x", pady=(12, 0))
-            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(2)).pack(
+        def _build_email_tab(self, f):
+            self._bi(
+                f,
+                "Gmail: bật 2-Step Verification rồi tạo App Password tại "
+                "myaccount.google.com/apppasswords",
+                "Gmail: turn on 2-Step Verification, then create an App Password at "
+                "myaccount.google.com/apppasswords",
+                wraplength=480,
+            ).pack(anchor="w", pady=(4, 8))
+
+            host_row = ttk.Frame(f)
+            host_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(host_row, text="SMTP host:").pack(side="left")
+            self._smtp_host_var = tk.StringVar()
+            ttk.Entry(host_row, textvariable=self._smtp_host_var, width=26).pack(
+                side="left", padx=(8, 0)
+            )
+            ttk.Label(host_row, text="Port:").pack(side="left", padx=(12, 0))
+            self._smtp_port_var = tk.StringVar(value="587")
+            ttk.Entry(host_row, textvariable=self._smtp_port_var, width=6).pack(
+                side="left", padx=(8, 0)
+            )
+
+            user_row = ttk.Frame(f)
+            user_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(user_row, text="Email đăng nhập / Login email:").pack(side="left")
+            self._email_username_var = tk.StringVar()
+            ttk.Entry(user_row, textvariable=self._email_username_var, width=26).pack(
+                side="left", padx=(8, 0)
+            )
+
+            pw_row = ttk.Frame(f)
+            pw_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(pw_row, text="Mật khẩu / Password:").pack(side="left")
+            self._email_password_var = tk.StringVar()
+            ttk.Entry(pw_row, textvariable=self._email_password_var, show="*", width=26).pack(
+                side="left", padx=(8, 0)
+            )
+
+            to_row = ttk.Frame(f)
+            to_row.pack(anchor="w", fill="x", pady=4)
+            ttk.Label(to_row, text="Gửi tới / Send to:").pack(side="left")
+            self._email_to_var = tk.StringVar()
+            ttk.Entry(to_row, textvariable=self._email_to_var, width=26).pack(
+                side="left", padx=(8, 0)
+            )
+
+            def _prefill_to(*_args):
+                # Keep "to" in sync with the login email until the user
+                # types something of their own into the "to" field.
+                if not self._email_to_var.get():
+                    self._email_to_var.set(self._email_username_var.get())
+
+            self._email_username_var.trace_add("write", _prefill_to)
+
+            self._email_use_tls_var = tk.BooleanVar(value=True)
+            ttk.Checkbutton(
+                f,
+                text="Dùng TLS (STARTTLS) / Use TLS (STARTTLS)",
+                variable=self._email_use_tls_var,
+            ).pack(anchor="w", pady=(4, 4))
+
+            self._email_result_var = tk.StringVar(value="")
+            ttk.Label(f, textvariable=self._email_result_var, wraplength=480).pack(
+                anchor="w", pady=4
+            )
+
+            btn_row = ttk.Frame(f)
+            btn_row.pack(anchor="w", pady=8)
+            ttk.Button(btn_row, text="Gửi thử / Send test", command=self._send_test_email).pack(
                 side="left"
             )
-            ttk.Button(
-                nav, text="Bỏ qua / Skip", command=lambda: self._show_page(4)
-            ).pack(side="right")
+            ttk.Button(btn_row, text="Lưu / Save", command=self._save_email).pack(
+                side="left", padx=(8, 0)
+            )
 
-        def _send_test(self):
+        def _send_test_telegram(self):
             token = self._token_var.get().strip()
             chat_id = self._chat_id_var.get().strip()
             if not token or not chat_id:
@@ -320,6 +444,67 @@ def run_setup_wizard() -> bool:
             except Exception:
                 log.exception("failed to save telegram settings")
                 self._telegram_result_var.set(
+                    "Không lưu được — thử lại / Failed to save — try again"
+                )
+                return
+            self._show_page(4)
+
+        def _email_fields(self):
+            host = self._smtp_host_var.get().strip()
+            username = self._email_username_var.get().strip()
+            password = self._email_password_var.get()
+            to = self._email_to_var.get().strip()
+            use_tls = self._email_use_tls_var.get()
+            try:
+                port = int(self._smtp_port_var.get().strip())
+            except ValueError:
+                port = None
+            return host, port, username, password, to, use_tls
+
+        def _send_test_email(self):
+            host, port, username, password, to, use_tls = self._email_fields()
+            if not host or port is None or not username or not password or not to:
+                self._email_result_var.set(
+                    "Điền đủ thông tin SMTP trước / Fill in all SMTP fields first"
+                )
+                return
+            self._email_result_var.set("Đang gửi… / Sending…")
+
+            def worker():
+                from whosathere.config import EmailConfig
+
+                cfg = EmailConfig(
+                    enabled=True,
+                    smtp_host=host,
+                    smtp_port=port,
+                    username=username,
+                    to=to,
+                    use_tls=use_tls,
+                )
+                try:
+                    send_test_email(cfg, password)
+                    msg = "✔ Gửi thành công / Sent OK"
+                except Exception:
+                    msg = (
+                        "✖ Không gửi được — kiểm tra thông tin SMTP / "
+                        "Send failed — check SMTP settings"
+                    )
+                self.root.after(0, lambda: self._email_result_var.set(msg))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def _save_email(self):
+            host, port, username, password, to, use_tls = self._email_fields()
+            if not host or port is None or not username or not password or not to:
+                self._email_result_var.set(
+                    "Điền đủ thông tin SMTP trước / Fill in all SMTP fields first"
+                )
+                return
+            try:
+                save_email_settings(host, port, username, password, to, use_tls)
+            except Exception:
+                log.exception("failed to save email settings")
+                self._email_result_var.set(
                     "Không lưu được — thử lại / Failed to save — try again"
                 )
                 return

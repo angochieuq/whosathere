@@ -1,7 +1,9 @@
 import httpx
 import pytest
 
+from whosathere.config import EmailConfig
 from whosathere.notify.base import Alert, Dispatcher
+from whosathere.notify.email import EmailNotifier
 from whosathere.notify.telegram import TelegramNotifier
 from whosathere.notify.webhook import WebhookNotifier
 
@@ -63,3 +65,96 @@ def test_webhook_posts_json(httpx_mock):
 
     body = json.loads(httpx_mock.get_request().read())
     assert body == {"title": "Alert", "body": "x", "has_photo": True}
+
+
+class FakeSMTP:
+    """Records calls; monkeypatched in place of smtplib.SMTP so no real
+    network connection is ever attempted."""
+
+    instances: list["FakeSMTP"] = []
+
+    def __init__(self, host, port, timeout=None):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.starttls_called = False
+        self.login_args = None
+        self.sent_message = None
+        FakeSMTP.instances.append(self)
+
+    def starttls(self):
+        self.starttls_called = True
+
+    def login(self, user, password):
+        self.login_args = (user, password)
+
+    def send_message(self, msg):
+        self.sent_message = msg
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+@pytest.fixture
+def fake_smtp(monkeypatch):
+    FakeSMTP.instances = []
+    monkeypatch.setattr("whosathere.notify.email.smtplib.SMTP", FakeSMTP)
+    return FakeSMTP
+
+
+def _email_cfg(**overrides):
+    fields = dict(
+        smtp_host="smtp.example.com",
+        smtp_port=587,
+        username="me@example.com",
+        to="you@example.com",
+        use_tls=True,
+    )
+    fields.update(overrides)
+    return EmailConfig(**fields)
+
+
+def test_email_sends_with_subject_to_and_attachment(fake_smtp):
+    EmailNotifier(_email_cfg(), "pw").send(Alert("Alert title", "body text", b"jpegbytes"))
+    smtp = fake_smtp.instances[0]
+    msg = smtp.sent_message
+    assert msg["Subject"] == "Alert title"
+    assert msg["To"] == "you@example.com"
+    assert msg["From"] == "me@example.com"
+    assert smtp.starttls_called is True
+    assert smtp.login_args == ("me@example.com", "pw")
+    attachments = list(msg.iter_attachments())
+    assert len(attachments) == 1
+    assert attachments[0].get_content() == b"jpegbytes"
+
+
+def test_email_no_photo_has_no_attachment(fake_smtp):
+    EmailNotifier(_email_cfg(), "pw").send(Alert("t", "b", None))
+    msg = fake_smtp.instances[0].sent_message
+    assert list(msg.iter_attachments()) == []
+
+
+def test_email_skips_starttls_when_disabled(fake_smtp):
+    EmailNotifier(_email_cfg(use_tls=False), "pw").send(Alert("t", "b", None))
+    assert fake_smtp.instances[0].starttls_called is False
+
+
+def test_email_skips_login_without_password(fake_smtp):
+    EmailNotifier(_email_cfg(), None).send(Alert("t", "b", None))
+    assert fake_smtp.instances[0].login_args is None
+
+
+def test_email_send_failure_redacts_password(monkeypatch):
+    import smtplib
+
+    class FailingSMTP(FakeSMTP):
+        def login(self, user, password):
+            raise smtplib.SMTPAuthenticationError(535, b"bad password hunter2")
+
+    monkeypatch.setattr("whosathere.notify.email.smtplib.SMTP", FailingSMTP)
+    with pytest.raises(RuntimeError) as excinfo:
+        EmailNotifier(_email_cfg(), "hunter2").send(Alert("t", "b", None))
+    assert "hunter2" not in str(excinfo.value)
