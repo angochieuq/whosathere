@@ -227,6 +227,65 @@ def run_setup_wizard() -> bool:
 
     log = logging.getLogger(__name__)
 
+    class _ScrollFrame(ttk.Frame):
+        """Vertically scrollable container: a Canvas + inner Frame (`.body`)
+        + a Scrollbar that only shows up when the content doesn't fit.
+
+        Callers pack/grid their content into `.body`, not into this frame
+        directly. Used to wrap each wizard page's content area so tall
+        content (long tab contents, the enroll preview + progress + button)
+        stays reachable even when the window is small -- the mouse wheel
+        scrolls while the pointer is over the page, and the fixed bottom nav
+        bar (Back/Next/Finish, Save/Send-test) lives outside this frame so
+        it's never pushed off-screen or clipped.
+        """
+
+        def __init__(self, parent):
+            super().__init__(parent)
+            self._canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0)
+            self._vsb = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
+            self.body = ttk.Frame(self._canvas)
+
+            self._canvas.configure(yscrollcommand=self._vsb.set)
+            self._canvas.pack(side="left", fill="both", expand=True)
+            # the scrollbar itself is packed/unpacked lazily in
+            # _update_scrollbar() -- only shown when content overflows.
+
+            self._window = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
+
+            self.body.bind("<Configure>", self._on_body_configure)
+            self._canvas.bind("<Configure>", self._on_canvas_configure)
+            self._canvas.bind("<Enter>", self._bind_wheel)
+            self._canvas.bind("<Leave>", self._unbind_wheel)
+
+        def _on_body_configure(self, _event=None):
+            self._canvas.configure(scrollregion=self._canvas.bbox("all"))
+            self._update_scrollbar()
+
+        def _on_canvas_configure(self, event):
+            self._canvas.itemconfigure(self._window, width=event.width)
+            self._update_scrollbar()
+
+        def _update_scrollbar(self):
+            bbox = self._canvas.bbox("all")
+            needed = (bbox[3] - bbox[1]) if bbox else 0
+            visible = self._canvas.winfo_height()
+            if needed > visible:
+                if not self._vsb.winfo_ismapped():
+                    self._vsb.pack(side="right", fill="y")
+            else:
+                if self._vsb.winfo_ismapped():
+                    self._vsb.pack_forget()
+
+        def _bind_wheel(self, _event=None):
+            self._canvas.bind_all("<MouseWheel>", self._on_mousewheel)
+
+        def _unbind_wheel(self, _event=None):
+            self._canvas.unbind_all("<MouseWheel>")
+
+        def _on_mousewheel(self, event):
+            self._canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
     class _WizardApp:
         def __init__(self, root: tk.Tk):
             self.root = root
@@ -242,7 +301,7 @@ def run_setup_wizard() -> bool:
             # page 3 (telegram) state -- nothing persistent needed
 
             root.title("WhoSatHere — Thiết lập lần đầu / First-time setup")
-            root.geometry("560x560")
+            root.geometry("620x640")
             root.minsize(560, 560)
             root.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -289,8 +348,22 @@ def run_setup_wizard() -> bool:
             f = ttk.Frame(self._container)
             self._pages[1] = f
 
+            # Nav bar packed FIRST so it always reserves its height at the
+            # bottom of the page, regardless of how tall the scrollable
+            # content above ends up being -- this is what stops it from
+            # being clipped on a small/short window.
+            nav = ttk.Frame(f)
+            nav.pack(side="bottom", fill="x", pady=(8, 0))
+            ttk.Button(nav, text="Tiếp / Next", command=lambda: self._show_page(2)).pack(
+                side="right"
+            )
+
+            scroll = _ScrollFrame(f)
+            scroll.pack(fill="both", expand=True)
+            c = scroll.body
+
             self._bi(
-                f,
+                c,
                 "Chào mừng đến với WhoSatHere",
                 "Welcome to WhoSatHere",
                 bold=True,
@@ -311,19 +384,13 @@ def run_setup_wizard() -> bool:
                 ),
             ]
             for vi, en in bullets:
-                self._bi(f, vi, en).pack(anchor="w", pady=4)
+                self._bi(c, vi, en).pack(anchor="w", pady=4)
 
             self._bi(
-                f,
+                c,
                 "Đèn LED webcam luôn sáng khi đang hoạt động — minh bạch, không phải spyware.",
                 "The webcam LED stays lit while active — transparent, not spyware.",
             ).pack(anchor="w", pady=(16, 0))
-
-            nav = ttk.Frame(f)
-            nav.pack(side="bottom", fill="x", pady=(20, 0))
-            ttk.Button(nav, text="Tiếp / Next", command=lambda: self._show_page(2)).pack(
-                side="right"
-            )
 
         # ---------- page 2: enroll ----------
 
@@ -334,25 +401,8 @@ def run_setup_wizard() -> bool:
             f = ttk.Frame(self._container)
             self._pages[2] = f
 
-            self._bi(
-                f,
-                "Đăng ký khuôn mặt",
-                "Enroll your face",
-                bold=True,
-            ).pack(anchor="w", pady=(0, 8))
-
-            store = OwnerStore(app_data_dir() / "owners.npz")
-            self._enroll_panel = EnrollPanel(f, self.root, store, on_saved=self._on_enroll_saved)
-            self._enroll_panel.pack(fill="both", expand=False)
-
-            self._bi(
-                f,
-                "Nhìn thẳng camera, xoay nhẹ đầu sang trái/phải.",
-                "Look straight at the camera, gently turn your head left/right.",
-            ).pack(anchor="w", pady=(8, 4))
-
             nav = ttk.Frame(f)
-            nav.pack(side="bottom", fill="x", pady=(12, 0))
+            nav.pack(side="bottom", fill="x", pady=(8, 0))
             ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(1)).pack(
                 side="left"
             )
@@ -361,6 +411,27 @@ def run_setup_wizard() -> bool:
             )
             self._next2_button.pack(side="right")
             self._next2_button.state(["disabled"])
+
+            scroll = _ScrollFrame(f)
+            scroll.pack(fill="both", expand=True)
+            c = scroll.body
+
+            self._bi(
+                c,
+                "Đăng ký khuôn mặt",
+                "Enroll your face",
+                bold=True,
+            ).pack(anchor="w", pady=(0, 8))
+
+            store = OwnerStore(app_data_dir() / "owners.npz")
+            self._enroll_panel = EnrollPanel(c, self.root, store, on_saved=self._on_enroll_saved)
+            self._enroll_panel.pack(fill="both", expand=False)
+
+            self._bi(
+                c,
+                "Nhìn thẳng camera, xoay nhẹ đầu sang trái/phải.",
+                "Look straight at the camera, gently turn your head left/right.",
+            ).pack(anchor="w", pady=(8, 4))
 
         def _on_enroll_saved(self, name: str, n: int):
             self._next2_button.state(["!disabled"])
@@ -371,14 +442,32 @@ def run_setup_wizard() -> bool:
             f = ttk.Frame(self._container)
             self._pages[3] = f
 
+            nav = ttk.Frame(f)
+            nav.pack(side="bottom", fill="x", pady=(8, 0))
+            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(2)).pack(
+                side="left"
+            )
+            ttk.Button(
+                nav, text="Bỏ qua / Skip", command=lambda: self._show_page(4)
+            ).pack(side="right")
+
+            scroll = _ScrollFrame(f)
+            scroll.pack(fill="both", expand=True)
+            c = scroll.body
+
             self._bi(
-                f,
+                c,
                 "Cảnh báo (tuỳ chọn)",
                 "Alerts (optional)",
                 bold=True,
             ).pack(anchor="w", pady=(0, 8))
 
-            notebook = ttk.Notebook(f)
+            # The notebook itself is not scrollable -- it's just sized to its
+            # tallest tab's natural content height. It lives inside the page's
+            # _ScrollFrame, so if a tab's content (links + fields + Save/Send
+            # test buttons) is taller than the visible window, the whole page
+            # scrolls and the buttons stay reachable instead of being clipped.
+            notebook = ttk.Notebook(c)
             notebook.pack(fill="both", expand=True, pady=(0, 8))
 
             telegram_tab = ttk.Frame(notebook)
@@ -391,15 +480,6 @@ def run_setup_wizard() -> bool:
             self._build_telegram_tab(telegram_tab)
             self._build_zalo_tab(zalo_tab)
             self._build_email_tab(email_tab)
-
-            nav = ttk.Frame(f)
-            nav.pack(side="bottom", fill="x", pady=(12, 0))
-            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(2)).pack(
-                side="left"
-            )
-            ttk.Button(
-                nav, text="Bỏ qua / Skip", command=lambda: self._show_page(4)
-            ).pack(side="right")
 
         def _build_telegram_tab(self, f):
             howto = [
@@ -772,7 +852,20 @@ def run_setup_wizard() -> bool:
             f = ttk.Frame(self._container)
             self._pages[4] = f
 
-            self._bi(f, "Hoàn tất!", "All set!", bold=True).pack(anchor="w", pady=(0, 12))
+            nav = ttk.Frame(f)
+            nav.pack(side="bottom", fill="x", pady=(8, 0))
+            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(3)).pack(
+                side="left"
+            )
+            ttk.Button(
+                nav, text="Hoàn tất & chạy / Finish & run", command=self._finish
+            ).pack(side="right")
+
+            scroll = _ScrollFrame(f)
+            scroll.pack(fill="both", expand=True)
+            c = scroll.body
+
+            self._bi(c, "Hoàn tất!", "All set!", bold=True).pack(anchor="w", pady=(0, 12))
 
             rows = [
                 ("Xanh = đang nghỉ (disarmed).", "Green = idle (disarmed)."),
@@ -788,23 +881,14 @@ def run_setup_wizard() -> bool:
                 ),
             ]
             for vi, en in rows:
-                self._bi(f, "• " + vi, en).pack(anchor="w", pady=3)
+                self._bi(c, "• " + vi, en).pack(anchor="w", pady=3)
 
             self._autostart_var = tk.BooleanVar(value=False)
             ttk.Checkbutton(
-                f,
+                c,
                 text="Khởi động cùng Windows / Start with Windows",
                 variable=self._autostart_var,
             ).pack(anchor="w", pady=(16, 0))
-
-            nav = ttk.Frame(f)
-            nav.pack(side="bottom", fill="x", pady=(20, 0))
-            ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(3)).pack(
-                side="left"
-            )
-            ttk.Button(
-                nav, text="Hoàn tất & chạy / Finish & run", command=self._finish
-            ).pack(side="right")
 
         def _finish(self):
             if self._autostart_var.get():

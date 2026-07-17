@@ -31,7 +31,10 @@ from whosathere.app.setup_wizard import SHOTS, EnrollCollector
 log = logging.getLogger(__name__)
 
 CAMERA_ERROR_AFTER_S = 6.0  # no frame for this long -> show the error/help UI
-PREVIEW_SIZE = (360, 270)
+# Kept compact (rather than e.g. 360x270) so the preview + name row + progress
+# label + start-scan button all comfortably fit above the wizard's fixed
+# bottom nav bar even at the window's minimum size (560x560).
+PREVIEW_SIZE = (320, 240)
 
 CAMERA_ERROR_TEXT = (
     "Không mở được camera. Kiểm tra: (1) không app nào khác đang dùng camera, "

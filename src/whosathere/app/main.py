@@ -112,6 +112,28 @@ def cmd_run() -> int:
     logging.basicConfig(level=logging.INFO)
     log = logging.getLogger(__name__)
 
+    from whosathere.app.single_instance import SingleInstance
+
+    instance = SingleInstance()
+    try:
+        if not instance.acquire():
+            message = (
+                "WhoSatHere đang chạy rồi.\n"
+                "Xem biểu tượng ở khay hệ thống (cạnh đồng hồ).\n\n"
+                "WhoSatHere is already running — check the system tray."
+            )
+            if sys.platform == "win32":
+                import ctypes
+
+                ctypes.windll.user32.MessageBoxW(None, message, "WhoSatHere", 0x40)
+            print(message, file=sys.stderr)
+            return 0
+        return _cmd_run_locked(log)
+    finally:
+        instance.release()
+
+
+def _cmd_run_locked(log: logging.Logger) -> int:
     from whosathere.app.agent import Agent
     from whosathere.app.tray import Tray
     from whosathere.capture.camera import Camera

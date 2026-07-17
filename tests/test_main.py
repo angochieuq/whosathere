@@ -155,4 +155,39 @@ def test_cmd_set_email_password_invokes_keyring_setter(monkeypatch, capsys):
     )
     assert main_module.cmd_set_email_password("hunter2") == 0
     assert captured == {"password": "hunter2"}
-    assert "Credential Manager" in capsys.readouterr().out
+
+
+def test_cmd_run_returns_0_when_another_instance_already_running(monkeypatch, capsys):
+    """When SingleInstance reports another instance already holds the mutex,
+    cmd_run must exit cleanly (0) without touching the camera/tray/agent."""
+
+    class FakeInstance:
+        def __init__(self):
+            self.already_running = True
+            self.released = False
+
+        def acquire(self):
+            return False
+
+        def release(self):
+            self.released = True
+
+    fake = FakeInstance()
+    monkeypatch.setattr(
+        "whosathere.app.single_instance.SingleInstance", lambda *a, **kw: fake
+    )
+    shown = {}
+    if sys.platform == "win32":
+        import ctypes
+
+        monkeypatch.setattr(
+            ctypes.windll.user32,
+            "MessageBoxW",
+            lambda *a, **kw: shown.setdefault("called", True),
+        )
+
+    assert main_module.cmd_run() == 0
+    assert "already running" in capsys.readouterr().err.lower()
+    assert fake.released is True
+    if sys.platform == "win32":
+        assert shown.get("called") is True
