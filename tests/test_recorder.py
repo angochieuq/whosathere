@@ -34,3 +34,41 @@ def test_quota_deletes_oldest(tmp_path):
     b.close()
     rec.enforce_quota()
     assert not a.dir.exists()  # oldest gone
+
+
+def test_quota_skips_active_incident(tmp_path):
+    rec = IncidentRecorder(tmp_path, quota_mb=0)
+    live = rec.start(mode="webcam")
+    live.add_screenshot(b"x" * 10_000)
+    rec.enforce_quota()
+    assert live.dir.exists()  # active incident never deleted
+    live.close()
+    rec.enforce_quota()
+    assert not live.dir.exists()
+
+
+def test_quota_keeps_newest_when_it_fits(tmp_path):
+    rec = IncidentRecorder(tmp_path, quota_mb=1)  # 1 MB quota
+    a = rec.start(mode="webcam")
+    a.add_screenshot(b"x" * 800_000)
+    a.close()
+    b = rec.start(mode="webcam")
+    b.add_screenshot(b"x" * 800_000)
+    b.close()
+    rec.enforce_quota()
+    assert not a.dir.exists()
+    assert b.dir.exists()
+
+
+def test_webcam_write_failure_logged(tmp_path, monkeypatch):
+    import json
+
+    import cv2
+
+    monkeypatch.setattr(cv2, "imwrite", lambda *a, **k: False)
+    rec = IncidentRecorder(tmp_path, quota_mb=500)
+    inc = rec.start(mode="webcam")
+    inc.add_webcam(frame())
+    lines = [json.loads(l) for l in (inc.dir / "timeline.jsonl").read_text().splitlines()]
+    assert any(l["event"] == "webcam_write_failed" for l in lines)
+    assert not any(l["event"] == "webcam_photo" for l in lines)
