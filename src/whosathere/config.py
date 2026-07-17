@@ -1,0 +1,47 @@
+import os
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel
+
+
+class TelegramConfig(BaseModel):
+    enabled: bool = False
+    chat_id: str = ""
+
+
+class Config(BaseModel):
+    frame_interval_s: float = 1.5
+    suspect_frames: int = 3
+    suspect_window_s: float = 10.0
+    grace_period_s: float = 60.0
+    match_threshold: float = 0.42
+    screenshot_interval_s: float = 5.0
+    incident_quota_mb: int = 500
+    arm_on_lock: bool = True
+    telegram: TelegramConfig = TelegramConfig()
+    webhook_url: str = ""
+
+
+def app_data_dir() -> Path:
+    base = os.environ.get("LOCALAPPDATA", str(Path.home() / ".local" / "share"))
+    d = Path(base) / "WhoSatHere"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def config_path() -> Path:
+    return app_data_dir() / "config.yaml"
+
+
+def load_config(path: Path | None = None) -> Config:
+    p = path or config_path()
+    if not p.exists():
+        return Config()
+    data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    return Config.model_validate(data)
+
+
+def save_config(cfg: Config, path: Path | None = None) -> None:
+    p = path or config_path()
+    p.write_text(yaml.safe_dump(cfg.model_dump(), sort_keys=False), encoding="utf-8")
