@@ -1,9 +1,14 @@
+import logging
 import threading
 
 WTS_SESSION_LOCK = 0x7
 WTS_SESSION_UNLOCK = 0x8
 WM_WTSSESSION_CHANGE = 0x02B1
 NOTIFY_FOR_THIS_SESSION = 0
+
+_WINDOW_CLASS_NAME = "WhoSatHereTrigger"
+
+logger = logging.getLogger(__name__)
 
 
 def decode_wts_event(wparam: int) -> str | None:
@@ -20,8 +25,11 @@ class WindowsSessionTrigger:
     def __init__(self):
         self._thread: threading.Thread | None = None
         self._hwnd = None
+        self._ready = threading.Event()
 
     def start(self, on_lock, on_unlock) -> None:
+        self._ready.clear()
+
         def pump():
             import win32api
             import win32con
@@ -31,28 +39,83 @@ class WindowsSessionTrigger:
             def wndproc(hwnd, msg, wparam, lparam):
                 if msg == WM_WTSSESSION_CHANGE:
                     kind = decode_wts_event(wparam)
-                    if kind == "lock":
-                        on_lock()
-                    elif kind == "unlock":
-                        on_unlock()
+                    try:
+                        if kind == "lock":
+                            on_lock()
+                        elif kind == "unlock":
+                            on_unlock()
+                    except Exception:
+                        logger.exception(
+                            "Unhandled exception in WTS session callback (%s)", kind
+                        )
+                    return 0
+                if msg == win32con.WM_DESTROY:
+                    win32gui.PostQuitMessage(0)
+                    return 0
                 return win32gui.DefWindowProc(hwnd, msg, wparam, lparam)
 
             wc = win32gui.WNDCLASS()
-            wc.lpszClassName = "WhoSatHereTrigger"
+            wc.lpszClassName = _WINDOW_CLASS_NAME
             wc.hInstance = win32api.GetModuleHandle(None)
             wc.lpfnWndProc = wndproc
-            atom = win32gui.RegisterClass(wc)
-            self._hwnd = win32gui.CreateWindow(
-                atom, "whosathere", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, None
-            )
-            win32ts.WTSRegisterSessionNotification(self._hwnd, NOTIFY_FOR_THIS_SESSION)
-            win32gui.PumpMessages()
+            try:
+                class_atom = win32gui.RegisterClass(wc)
+            except win32gui.error:
+                # Class already registered (e.g. leftover from an unclean
+                # previous shutdown). Reuse it by name instead of failing.
+                class_atom = _WINDOW_CLASS_NAME
+
+            hwnd = None
+            notification_registered = False
+            try:
+                hwnd = win32gui.CreateWindow(
+                    class_atom, "whosathere", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, None
+                )
+                self._hwnd = hwnd
+                win32ts.WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION)
+                notification_registered = True
+                self._ready.set()
+                win32gui.PumpMessages()
+            finally:
+                if notification_registered:
+                    try:
+                        win32ts.WTSUnregisterSessionNotification(hwnd)
+                    except Exception:
+                        logger.exception(
+                            "Failed to unregister WTS session notification"
+                        )
+                if hwnd is not None:
+                    try:
+                        if win32gui.IsWindow(hwnd):
+                            win32gui.DestroyWindow(hwnd)
+                    except Exception:
+                        logger.exception("Failed to destroy trigger window")
+                try:
+                    win32gui.UnregisterClass(class_atom, wc.hInstance)
+                except Exception:
+                    logger.exception("Failed to unregister trigger window class")
+                self._hwnd = None
+                # In case something above failed before signaling readiness,
+                # unblock any stop() that is waiting on it.
+                self._ready.set()
 
         self._thread = threading.Thread(target=pump, daemon=True, name="wts-trigger")
         self._thread.start()
 
     def stop(self) -> None:
-        if self._hwnd:
+        if self._thread is None:
+            return
+
+        # start() sets _hwnd inside the pump thread; without waiting here a
+        # stop() called immediately after start() would see _hwnd is None
+        # and silently no-op, leaving the pump running forever.
+        self._ready.wait(timeout=5)
+
+        hwnd = self._hwnd
+        if hwnd:
+            import win32con
             import win32gui
 
-            win32gui.PostMessage(self._hwnd, 0x0012, 0, 0)  # WM_QUIT via PostQuitMessage path
+            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+
+        self._thread.join(timeout=5)
