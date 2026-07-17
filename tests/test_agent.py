@@ -129,3 +129,36 @@ def test_disarm_closes_incident(tmp_path):
         clock.t += 2
     agent.disarm()
     assert agent.current_incident is None
+
+
+def test_incident_start_records_frame_exactly_once(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    jpgs = [f for f in agent.current_incident.dir.iterdir() if f.suffix == ".jpg"]
+    # steps 1-2 are ARMED and below suspect_frames threshold (no incident yet, no jpg).
+    # step 3 crosses the threshold: _execute starts the incident (no recording),
+    # then step()'s trailing block records the frame exactly once.
+    assert len(jpgs) == 1
+
+
+def test_new_incident_screenshots_immediately_after_previous(tmp_path):
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    # incident 1: full mode via GRACE + STRANGER observation, screenshot at t=0
+    agent.on_lock()
+    agent.on_unlock()
+    pipeline.result = [STRANGER]
+    agent.step()  # full incident, first screenshot
+    first_dir = agent.current_incident.dir
+    agent.disarm()  # closes incident 1
+    clock.t += 1  # less than screenshot_interval_s
+    # incident 2: full mode again, must screenshot despite recent previous screenshot
+    agent.on_lock()
+    agent.on_unlock()
+    agent.step()
+    second_dir = agent.current_incident.dir
+    assert second_dir != first_dir
+    assert any(f.suffix == ".png" for f in second_dir.iterdir())

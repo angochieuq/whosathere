@@ -39,7 +39,7 @@ class Agent:
         self._clock = clock
         self.current_incident: Incident | None = None
         self._incident_mode = "webcam"
-        self._last_screenshot = 0.0
+        self._last_screenshot: float | None = None
         self._alert_sent = False
 
     # -- external events ----------------------------------------------------
@@ -66,7 +66,7 @@ class Agent:
             return
         if self._gate.changed(frame):
             obs = self._observe(frame)
-            self._execute(self.policy.on_observation(obs), frame=frame)
+            self._execute(self.policy.on_observation(obs))
         if self.policy.state is State.INCIDENT and self.current_incident:
             self._record(frame)
 
@@ -79,14 +79,13 @@ class Agent:
             return Observation.OWNER
         return Observation.STRANGER
 
-    def _execute(self, actions: list[Action], frame: np.ndarray | None = None) -> None:
+    def _execute(self, actions: list[Action]) -> None:
         for a in actions:
             if a in (Action.START_INCIDENT_WEBCAM, Action.START_INCIDENT_FULL):
                 self._incident_mode = "full" if a is Action.START_INCIDENT_FULL else "webcam"
                 self.current_incident = self._recorder.start(mode=self._incident_mode)
                 self._alert_sent = False
-                if frame is not None:
-                    self._record(frame)
+                self._last_screenshot = None
             elif a is Action.STOP_INCIDENT and self.current_incident:
                 self.current_incident.close()
                 self.current_incident = None
@@ -107,7 +106,7 @@ class Agent:
             inc.log("alert_dispatch", results=self._dispatcher.dispatch(alert))
         if self._incident_mode == "full":
             now = self._clock()
-            if now - self._last_screenshot >= self._cfg.screenshot_interval_s:
+            if self._last_screenshot is None or now - self._last_screenshot >= self._cfg.screenshot_interval_s:
                 self._last_screenshot = now
                 try:
                     inc.add_screenshot(self._screenshot())
