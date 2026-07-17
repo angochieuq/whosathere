@@ -1,0 +1,139 @@
+import argparse
+import sys
+import time
+
+from whosathere.config import app_data_dir, load_config
+
+
+def cmd_enroll(name: str) -> int:
+    from whosathere.capture.camera import Camera
+    from whosathere.enroll.store import OwnerStore
+    from whosathere.enroll.wizard import run_enrollment
+    from whosathere.vision.face import FacePipeline
+
+    camera = Camera()
+    n = run_enrollment(name, camera, FacePipeline(), OwnerStore(app_data_dir() / "owners.npz"))
+    camera.close()
+    print(f"enrolled {n} face samples for '{name}'")
+    return 0 if n > 0 else 1
+
+
+def cmd_set_token(token: str) -> int:
+    from whosathere.notify.telegram import set_telegram_token
+
+    set_telegram_token(token)
+    print("telegram token stored in Windows Credential Manager")
+    return 0
+
+
+def cmd_calibrate() -> int:
+    import numpy as np
+
+    from whosathere.capture.camera import Camera
+    from whosathere.enroll.store import OwnerStore
+    from whosathere.vision.face import FaceMatcher, FacePipeline
+
+    cfg = load_config()
+    matcher = FaceMatcher(OwnerStore(app_data_dir() / "owners.npz").load_all(), cfg.match_threshold)
+    camera, pipeline = Camera(), FacePipeline()
+    print("Look at the camera. Ctrl+C to stop. / Nhin vao camera. Ctrl+C de dung.")
+    try:
+        while True:
+            frame = camera.read()
+            if frame is not None:
+                for e in pipeline.embeddings(frame):
+                    ok, score = matcher.match(e)
+                    print(f"score={score:.3f} owner={ok}")
+            time.sleep(1)
+    except KeyboardInterrupt:
+        camera.close()
+    return 0
+
+
+def cmd_run() -> int:
+    from whosathere.app.agent import Agent
+    from whosathere.app.tray import Tray
+    from whosathere.capture.camera import Camera
+    from whosathere.config import Config
+    from whosathere.enroll.store import NoOwnersError, OwnerStore
+    from whosathere.incident.recorder import IncidentRecorder
+    from whosathere.notify.base import Dispatcher
+    from whosathere.notify.telegram import TelegramNotifier, get_telegram_token
+    from whosathere.notify.webhook import WebhookNotifier
+    from whosathere.policy.engine import PolicyEngine, State
+    from whosathere.triggers.windows import WindowsSessionTrigger
+    from whosathere.vision.face import FaceMatcher, FacePipeline
+    from whosathere.vision.gate import MotionGate
+
+    cfg = load_config()
+    try:
+        owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
+    except NoOwnersError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    notifiers = []
+    if cfg.telegram.enabled:
+        token = get_telegram_token()
+        if token:
+            notifiers.append(TelegramNotifier(cfg.telegram.chat_id, token))
+        else:
+            print("warning: telegram enabled but no token; run: whosathere set-telegram-token <TOKEN>", file=sys.stderr)
+    if cfg.webhook_url:
+        notifiers.append(WebhookNotifier(cfg.webhook_url))
+
+    incidents_dir = app_data_dir() / "incidents"
+    agent = Agent(
+        config=cfg,
+        camera=Camera(),
+        pipeline=FacePipeline(),
+        matcher=FaceMatcher(owners, cfg.match_threshold),
+        gate=MotionGate(),
+        policy=PolicyEngine(cfg),
+        recorder=IncidentRecorder(incidents_dir, cfg.incident_quota_mb),
+        dispatcher=Dispatcher(notifiers),
+    )
+
+    trigger = WindowsSessionTrigger()
+    trigger.start(on_lock=agent.on_lock, on_unlock=agent.on_unlock)
+
+    running = True
+
+    def quit_():
+        nonlocal running
+        running = False
+
+    tray = Tray(agent, incidents_dir, on_quit=quit_)
+    tray.run_detached()
+
+    while running:
+        agent.step()
+        tray.refresh(agent.policy.state is not State.DISARMED)
+        time.sleep(cfg.frame_interval_s)
+    trigger.stop()
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="whosathere", description="A security camera for your computer")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("run")
+    e = sub.add_parser("enroll")
+    e.add_argument("--name", required=True)
+    t = sub.add_parser("set-telegram-token")
+    t.add_argument("token")
+    sub.add_parser("calibrate")
+    args = p.parse_args()
+    if args.cmd == "run":
+        return cmd_run()
+    if args.cmd == "enroll":
+        return cmd_enroll(args.name)
+    if args.cmd == "set-telegram-token":
+        return cmd_set_token(args.token)
+    if args.cmd == "calibrate":
+        return cmd_calibrate()
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
