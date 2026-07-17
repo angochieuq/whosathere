@@ -1,0 +1,49 @@
+import numpy as np
+import pytest
+
+from whosathere.enroll.store import NoOwnersError, OwnerStore
+from whosathere.enroll.wizard import run_enrollment
+
+
+def unit(seed):
+    rng = np.random.default_rng(seed)
+    v = rng.normal(size=512).astype(np.float32)
+    return v / np.linalg.norm(v)
+
+
+def test_store_roundtrip(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1), unit(2)])
+    s.save("vo", [unit(3)])
+    assert s.load_all().shape == (3, 512)
+    assert set(s.names()) == {"anh", "vo"}
+
+
+def test_empty_store_raises(tmp_path):
+    with pytest.raises(NoOwnersError):
+        OwnerStore(tmp_path / "owners.npz").load_all()
+
+
+class FakeCamera:
+    def __init__(self, frames):
+        self._frames = list(frames)
+
+    def read(self):
+        return self._frames.pop(0) if self._frames else None
+
+
+class FakePipeline:
+    def __init__(self, per_frame):
+        self._per_frame = list(per_frame)
+
+    def embeddings(self, frame):
+        return self._per_frame.pop(0)
+
+
+def test_enrollment_keeps_only_single_face_frames(tmp_path):
+    frames = [np.zeros((4, 4, 3), np.uint8)] * 5
+    per_frame = [[unit(1)], [], [unit(2), unit(3)], [unit(4)], [unit(5)]]
+    store = OwnerStore(tmp_path / "owners.npz")
+    n = run_enrollment("anh", FakeCamera(frames), FakePipeline(per_frame), store, shots=3)
+    assert n == 3  # frames with 0 or 2 faces skipped
+    assert store.load_all().shape == (3, 512)
