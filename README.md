@@ -46,8 +46,8 @@ Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) i
 ## Quick start
 
 ```bash
-# 1. Enroll your face (opens the webcam, captures 5-10 samples)
-whosathere enroll --name "Your Name"
+# 1. Enroll your face (opens the webcam, captures 8 samples by default)
+whosathere enroll --name "anh"
 
 # 2. Store your Telegram bot token securely (Windows Credential Manager)
 whosathere set-telegram-token <YOUR_BOT_TOKEN>

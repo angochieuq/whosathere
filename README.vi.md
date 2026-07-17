@@ -41,13 +41,13 @@ Mỗi incident được ghi vào một thư mục riêng có timestamp, kèm fil
 pip install whosathere
 ```
 
-Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵn (Inno Setup) nằm trong [roadmap](#roadmap) — hiện tại `pip install` là cách được hỗ trợ chính thức; ngoài ra bạn có thể build bản PyInstaller onedir từ mã nguồn (xem `packaging/whosathere.spec`) để có bản phân phối không cần cài Python.
+Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵn (Inno Setup) nằm trong [lộ trình](#lộ-trình) — hiện tại `pip install` là cách được hỗ trợ chính thức; ngoài ra bạn có thể build bản PyInstaller onedir từ mã nguồn (xem `packaging/whosathere.spec`) để có bản phân phối không cần cài Python.
 
 ## Bắt đầu nhanh
 
 ```bash
-# 1. Đăng ký khuôn mặt của bạn (mở webcam, chụp 5-10 mẫu)
-whosathere enroll --name "Ten Cua Ban"
+# 1. Đăng ký khuôn mặt của bạn (mở webcam, chụp mặc định 8 mẫu)
+whosathere enroll --name "anh"
 
 # 2. Lưu token bot Telegram an toàn (Windows Credential Manager)
 whosathere set-telegram-token <YOUR_BOT_TOKEN>
@@ -97,7 +97,7 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 - **Không chống được kẻ tấn công có quyền admin.** Bất kỳ ai có quyền quản trị trên máy đều có thể tắt tiến trình WhoSatHere, vô hiệu hóa nó, hoặc can thiệp vào file của nó. Công cụ không thể bảo vệ trước kẻ tấn công đã kiểm soát được hệ điều hành.
 - **Đây là phát hiện & răn đe, không phải kiểm soát truy cập.** WhoSatHere không bao giờ chặn đăng nhập, không khóa ai ra khỏi máy, và không thay thế cho mã hóa ổ đĩa, Windows Hello, hay mật khẩu tài khoản mạnh. Hãy nghĩ về nó như một camera hướng vào chiếc ghế của bạn, chứ không phải ổ khóa trên cửa.
 
-## Roadmap
+## Lộ trình
 
 - Hỗ trợ macOS và Linux (macOS qua thông báo `screenIsLocked` và quyền camera TCC; Linux qua sự kiện phiên logind DBus).
 - Trigger tùy chọn khi nhập sai mật khẩu (Windows Security Event 4625), cho môi trường có sẵn điều kiện này.
