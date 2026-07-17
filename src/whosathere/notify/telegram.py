@@ -1,6 +1,8 @@
 import httpx
 import keyring
 
+from whosathere.notify.base import Alert
+
 SERVICE = "whosathere"
 TOKEN_USER = "telegram_token"
 
@@ -18,21 +20,29 @@ class TelegramNotifier:
 
     def __init__(self, chat_id: str, token: str):
         self._chat_id = chat_id
+        self._token = token
         self._base = f"https://api.telegram.org/bot{token}"
 
-    def send(self, alert) -> None:
+    def send(self, alert: Alert) -> None:
         text = f"{alert.title}\n{alert.body}"
         if alert.photo_jpeg:
-            r = httpx.post(
-                f"{self._base}/sendPhoto",
-                data={"chat_id": self._chat_id, "caption": text},
-                files={"photo": ("photo.jpg", alert.photo_jpeg, "image/jpeg")},
-                timeout=20,
-            )
+            try:
+                r = httpx.post(
+                    f"{self._base}/sendPhoto",
+                    data={"chat_id": self._chat_id, "caption": text},
+                    files={"photo": ("photo.jpg", alert.photo_jpeg, "image/jpeg")},
+                    timeout=20,
+                )
+                r.raise_for_status()
+            except Exception as e:
+                raise RuntimeError(str(e).replace(self._token, "***")) from None
         else:
-            r = httpx.post(
-                f"{self._base}/sendMessage",
-                data={"chat_id": self._chat_id, "text": text},
-                timeout=20,
-            )
-        r.raise_for_status()
+            try:
+                r = httpx.post(
+                    f"{self._base}/sendMessage",
+                    data={"chat_id": self._chat_id, "text": text},
+                    timeout=20,
+                )
+                r.raise_for_status()
+            except Exception as e:
+                raise RuntimeError(str(e).replace(self._token, "***")) from None

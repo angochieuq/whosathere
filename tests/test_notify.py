@@ -47,6 +47,15 @@ def test_telegram_text_only(httpx_mock):
     TelegramNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
 
 
+def test_telegram_send_failure_redacts_token(httpx_mock):
+    httpx_mock.add_response(
+        url="https://api.telegram.org/botTOK/sendMessage", status_code=500
+    )
+    with pytest.raises(RuntimeError) as excinfo:
+        TelegramNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
+    assert "TOK" not in str(excinfo.value)
+
+
 def test_webhook_posts_json(httpx_mock):
     httpx_mock.add_response(url="https://example.com/hook", json={})
     WebhookNotifier("https://example.com/hook").send(Alert("Alert", "x", b"p"))
