@@ -11,7 +11,7 @@ def grab_screenshot() -> bytes:
         import mss
         from PIL import Image
 
-        with mss.mss() as sct:
+        with mss.MSS() as sct:
             shot = sct.grab(sct.monitors[1])
             img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
             buf = io.BytesIO()
