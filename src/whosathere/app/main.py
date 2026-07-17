@@ -87,18 +87,19 @@ def cmd_run() -> int:
     try:
         owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
     except NoOwnersError as e:
-        print(f"error: {e}", file=sys.stderr)
-        if getattr(sys, "frozen", False) and sys.platform == "win32":
-            import ctypes
+        wizard_ok = False
+        try:
+            from whosathere.app.setup_wizard import run_setup_wizard
 
-            ctypes.windll.user32.MessageBoxW(
-                None,
-                "No enrolled face yet.\nOpen a terminal and run:\n"
-                "  whosathere-cli.exe enroll --name <your-name>",
-                "WhoSatHere",
-                0x30,
-            )
-        return 1
+            wizard_ok = run_setup_wizard()
+        except Exception:
+            log.exception("setup wizard failed to launch")
+            wizard_ok = False
+        if wizard_ok:
+            owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
+        else:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
 
     notifiers = []
     if cfg.telegram.enabled:
@@ -161,6 +162,13 @@ def cmd_run() -> int:
     return 0
 
 
+def cmd_setup() -> int:
+    from whosathere.app.setup_wizard import run_setup_wizard
+
+    ok = run_setup_wizard()
+    return 0 if ok else 1
+
+
 def cmd_autostart(action: str) -> int:
     from whosathere.app.autostart import disable_autostart, enable_autostart
 
@@ -182,6 +190,7 @@ def main() -> int:
     t = sub.add_parser("set-telegram-token")
     t.add_argument("token")
     sub.add_parser("calibrate")
+    sub.add_parser("setup")
     a = sub.add_parser("autostart")
     a.add_argument("action", choices=["on", "off"])
     if len(sys.argv) == 1:
@@ -195,6 +204,8 @@ def main() -> int:
         return cmd_set_token(args.token)
     if args.cmd == "calibrate":
         return cmd_calibrate()
+    if args.cmd == "setup":
+        return cmd_setup()
     if args.cmd == "autostart":
         return cmd_autostart(args.action)
     return 2

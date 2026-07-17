@@ -55,6 +55,15 @@ Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) i
 
 ## Quick start
 
+**Option 1 (recommended): double-click `whosathere.exe`.** If no face has been
+enrolled yet, a first-run setup wizard walks you through enrolling your face
+via a live camera preview, optionally wiring up Telegram alerts (with a
+"send test" button), and turning on start-with-Windows — no terminal
+required. You can re-open it any time with `whosathere setup` (or
+`whosathere-cli.exe setup` from the packaged build).
+
+**Option 2 (command line):**
+
 ```bash
 # 1. Enroll your face (opens the webcam, captures 8 samples by default)
 whosathere enroll --name "anh"

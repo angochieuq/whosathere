@@ -55,6 +55,15 @@ Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵ
 
 ## Bắt đầu nhanh
 
+**Cách 1 (khuyên dùng): double-click `whosathere.exe`.** Nếu chưa đăng ký
+khuôn mặt nào, một wizard thiết lập lần đầu sẽ tự hướng dẫn bạn đăng ký mặt
+qua camera preview trực tiếp, tuỳ chọn cấu hình cảnh báo Telegram (có nút
+"gửi thử"), và bật khởi động cùng Windows — không cần dùng dòng lệnh. Bạn có
+thể mở lại wizard bất cứ lúc nào bằng `whosathere setup` (hoặc
+`whosathere-cli.exe setup` với bản đóng gói).
+
+**Cách 2 (dòng lệnh):**
+
 ```bash
 # 1. Đăng ký khuôn mặt của bạn (mở webcam, chụp mặc định 8 mẫu)
 whosathere enroll --name "anh"

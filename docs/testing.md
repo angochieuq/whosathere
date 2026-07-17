@@ -15,6 +15,54 @@ machine with a working webcam.
   root, or `pip install whosathere` from PyPI.
 - A second person, or a photo of a different face, to act as the "stranger."
 
+## 0. First-run setup wizard (fresh machine)
+
+The wizard (`src/whosathere/app/setup_wizard.py`) is the primary onboarding
+path for non-technical users double-clicking the packaged `.exe`. It has no
+automated GUI test coverage (only its extracted logic --
+`EnrollCollector`/`save_telegram_settings`/`send_test_telegram` -- is unit
+tested), so walk through it manually before a release:
+
+- [ ] Delete `%LOCALAPPDATA%\WhoSatHere\owners.npz` (and back up first if you
+      care about your existing enrollment).
+- [ ] Double-click `dist/whosathere/whosathere.exe` (or run `whosathere run`
+      / `whosathere setup` from source).
+- [ ] **Expect:** the wizard window appears (no console window from the
+      windowed exe) titled "WhoSatHere — Thiết lập lần đầu / First-time
+      setup".
+- [ ] Page 1 (Welcome): read the 3 bullets, click **Next**.
+- [ ] Page 2 (Enroll): live camera preview appears; webcam LED turns on.
+      **Start scan** is disabled and reads "Đang tải model… / Loading
+      model…" briefly, then becomes clickable once the face model finishes
+      loading in the background.
+- [ ] Click **Start scan**, look at the camera, gently turn your head
+      left/right. Progress label counts up to `8/8` and **Next** becomes
+      enabled once done.
+- [ ] Unplug/cover the camera and re-enter page 2 (or start the wizard with
+      no camera attached): **Expect** a clear error message and a **Retry**
+      button after a few seconds; plugging the camera back in and clicking
+      Retry resumes the preview.
+- [ ] Click **Next** to page 3 (Telegram, optional): paste a bot token and
+      chat id, click **Gửi thử / Send test** — expect a ✔ result and the
+      test message to arrive in Telegram. Try an invalid token: expect a
+      generic "Không gửi được — kiểm tra token/chat id" message with **no**
+      raw exception text or token shown anywhere.
+- [ ] Click **Lưu / Save** — expect it to advance to page 4. Confirm
+      `config.yaml` now has `telegram.enabled: true` and the chat id, and
+      that the token itself is **not** in `config.yaml` (it went to the OS
+      credential manager).
+- [ ] Alternatively, click **Bỏ qua / Skip** to verify you can skip Telegram
+      entirely and still reach page 4.
+- [ ] Page 4 (Done): read the tray color legend, optionally check **Start
+      with Windows**, click **Hoàn tất & chạy / Finish & run**.
+- [ ] **Expect:** the wizard window closes and the tray app starts normally
+      (tray icon appears, green/disarmed) using the face you just enrolled.
+- [ ] If **Start with Windows** was checked, confirm the autostart registry
+      entry was created (see step 8 below).
+- [ ] Closing the wizard window early (the X button) at any page: **Expect**
+      `whosathere run` prints the original "no enrolled owners" error to
+      stderr and exits with code 1, instead of crashing.
+
 ## 1. Enroll with a real camera
 
 ```bash
@@ -143,3 +191,9 @@ pyinstaller packaging/whosathere.spec
       a quick pass of step 4) against the packaged `.exe` before tagging a
       release, since PyInstaller can miss hidden imports (e.g. `pystray`
       backends, `keyring` backends) that work fine from source.
+- [ ] Repeat the wizard walkthrough (step 0 above) against the packaged
+      `whosathere.exe` at least once per release — it's the path most users
+      will actually take, and tcl/tk (`_tkinter`, `tcl86t.dll`, `tk86t.dll`)
+      only gets bundled correctly if PyInstaller's `hook-_tkinter` runs,
+      which a headless CI smoke test (argparse `-h` / `calibrate`) cannot
+      verify by itself.
