@@ -42,6 +42,13 @@ tested), so walk through it manually before a release:
       no camera attached): **Expect** a clear error message and a **Retry**
       button after a few seconds; plugging the camera back in and clicking
       Retry resumes the preview.
+- [ ] Turn **off** *Settings → Privacy & security → Camera → "Let desktop
+      apps access your camera"*, then launch the wizard (or re-enter page
+      2). **Expect** the same clear camera-error message plus a **"Mở cài
+      đặt quyền Camera / Open camera privacy settings"** button next to
+      Retry; clicking it opens the Windows camera privacy settings page
+      directly (`ms-settings:privacy-webcam`). Turn the toggle back **on**
+      and click **Retry**: the live preview resumes.
 - [ ] Click **Next** to page 3 (Telegram, optional): paste a bot token and
       chat id, click **Gửi thử / Send test** — expect a ✔ result and the
       test message to arrive in Telegram. Try an invalid token: expect a
@@ -169,6 +176,16 @@ whosathere run
 - [ ] **Arm now** manually arms outside of a lock event.
 - [ ] **Disarm** manually disarms.
 - [ ] **Open incidents** opens the incidents folder in Explorer.
+- [ ] **Manage faces** opens the faces manager dialog (a second click while
+      it's already open is a no-op instead of a second window). **Add
+      face** prompts for a name then runs the same live-preview scan flow
+      as the wizard; **Re-enroll** removes and re-adds the selected name;
+      **Remove** deletes the selected name after a confirm dialog. After
+      any change, confirm recognition updates without restarting
+      WhoSatHere: add/re-enroll a face, close the dialog, and verify the
+      newly-enrolled face is now silently recognized (or, after removing
+      the only enrolled face, that a previously-recognized face now raises
+      an incident).
 - [ ] **Start with Windows** toggles the autostart registry entry (verify
       with `whosathere autostart on` / `off` and checking
       `HKCU\...\Run` in `regedit`, or via the checkbox state in the menu).

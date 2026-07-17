@@ -81,9 +81,9 @@ whosathere set-telegram-token <YOUR_BOT_TOKEN>
 whosathere run
 ```
 
-Optional: `whosathere calibrate` streams live match scores against your enrolled face so you can sanity-check `match_threshold` before relying on it, and `whosathere autostart {on,off}` toggles launching WhoSatHere automatically when you log into Windows.
+Optional: `whosathere calibrate` streams live match scores against your enrolled face so you can sanity-check `match_threshold` before relying on it, and `whosathere autostart {on,off}` toggles launching WhoSatHere automatically when you log into Windows. `whosathere faces list` / `whosathere faces remove <name>` manage enrolled faces from the command line.
 
-The tray icon shows armed (red) vs. disarmed (green) at a glance, with a right-click menu for **Arm now**, **Disarm**, **Open incidents**, **Start with Windows**, and **Quit**.
+The tray icon shows armed (red) vs. disarmed (green) at a glance, with a right-click menu for **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (add, re-enroll, or remove enrolled faces without restarting), **Start with Windows**, and **Quit**.
 
 ## Configuration
 
@@ -115,6 +115,28 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 - **No liveness detection.** Recognition is 2D-image-based (SCRFD detection + ArcFace-style embedding via InsightFace `buffalo_sc`). A sufficiently good printed photo or screen replay of the owner's face can, in principle, be matched as the owner. Liveness detection is on the roadmap, not in the MVP.
 - **Not a defense against a privileged attacker.** Anyone with administrator rights on the machine can kill the WhoSatHere process, disable it, or tamper with its files. It cannot protect against an attacker who already controls the OS.
 - **This is detection and deterrence, not access control.** WhoSatHere never blocks logins, never locks anyone out, and does not replace disk encryption, Windows Hello, or a strong account password. Think of it as a camera pointed at your chair, not a lock on your door.
+
+## Troubleshooting
+
+**Camera won't open, or the live preview never shows a picture.** This is
+almost always one of two things:
+
+1. **Another app is already using the camera** (a video call, another
+   instance of WhoSatHere, Windows Camera app, etc.) — close it and try
+   again.
+2. **Windows is blocking desktop apps from the camera.** Open
+   *Settings → Privacy & security → Camera* and make sure **"Let desktop
+   apps access your camera"** is turned on. The setup wizard's camera-error
+   screen has a direct **"Mở cài đặt quyền Camera / Open camera privacy
+   settings"** button that jumps straight there — no need to hunt through
+   Settings yourself.
+
+`whosathere enroll` prints the same hint if it captures 0 face samples.
+
+**The tray icon is yellow.** That means the camera is currently
+unavailable (same two causes as above) — WhoSatHere keeps retrying with
+backoff and the icon returns to red/green automatically once the camera is
+reachable again.
 
 ## Roadmap
 

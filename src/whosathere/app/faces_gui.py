@@ -1,0 +1,217 @@
+"""GUI dialog to manage enrolled faces: add, re-enroll, remove.
+
+Reuses EnrollPanel (src/whosathere/app/enroll_panel.py) for the "Add face"
+and "Re-enroll" flows instead of duplicating the wizard's live-preview
+camera/scan logic, so the camera-error + privacy-settings-button handling
+stays in one place.
+
+tkinter (and, transitively via enroll_panel, PIL/cv2) are only imported
+inside run_faces_manager(), which is never called from tests, so headless
+CI never touches a display -- same convention as setup_wizard.py.
+"""
+
+
+def run_faces_manager(on_change=None) -> bool:
+    """Show the faces manager dialog. Returns True if any enrolled face was
+    added, re-enrolled, or removed during this session; False otherwise.
+    `on_change`, if given, is called (with no arguments) once after each
+    change so the caller can rebuild whatever depends on the owner store
+    (e.g. the running agent's FaceMatcher).
+    """
+    import logging
+    import tkinter as tk
+    from tkinter import messagebox, simpledialog, ttk
+
+    from whosathere.config import app_data_dir
+    from whosathere.enroll.store import OwnerStore
+
+    log = logging.getLogger(__name__)
+
+    class _FacesApp:
+        def __init__(self, root: tk.Tk):
+            self.root = root
+            self.changed = False
+            self._active_panel = None
+            self._store = OwnerStore(app_data_dir() / "owners.npz")
+
+            root.title("WhoSatHere — Quản lý khuôn mặt / Manage faces")
+            root.geometry("440x440")
+            root.minsize(440, 440)
+            root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+            self._container = ttk.Frame(root)
+            self._container.pack(fill="both", expand=True, padx=16, pady=16)
+
+            self._list_frame = ttk.Frame(self._container)
+            self._enroll_frame = ttk.Frame(self._container)
+
+            self._build_list_page()
+            self._show_list()
+
+        # ---------- list page ----------
+
+        def _build_list_page(self):
+            f = self._list_frame
+
+            ttk.Label(
+                f,
+                text="Khuôn mặt đã đăng ký / Enrolled faces",
+                font=("Segoe UI", 11, "bold"),
+            ).pack(anchor="w", pady=(0, 8))
+
+            self._listbox = tk.Listbox(f, height=10)
+            self._listbox.pack(fill="both", expand=True)
+
+            btns = ttk.Frame(f)
+            btns.pack(fill="x", pady=(8, 0))
+            ttk.Button(btns, text="Thêm khuôn mặt / Add face", command=self._add_face).pack(
+                side="left"
+            )
+            ttk.Button(btns, text="Đăng ký lại / Re-enroll", command=self._reenroll).pack(
+                side="left", padx=(8, 0)
+            )
+            ttk.Button(btns, text="Xóa / Remove", command=self._remove).pack(
+                side="left", padx=(8, 0)
+            )
+            ttk.Button(btns, text="Đóng / Close", command=self._on_close).pack(side="right")
+
+        def _refresh_list(self):
+            self._names = self._store.names()
+            try:
+                counts = self._store.counts()
+            except Exception:
+                counts = {}
+            self._listbox.delete(0, tk.END)
+            for name in self._names:
+                n = counts.get(name)
+                label = f"{name} ({n})" if n is not None else name
+                self._listbox.insert(tk.END, label)
+
+        def _selected_name(self) -> str | None:
+            sel = self._listbox.curselection()
+            if not sel:
+                return None
+            return self._names[sel[0]]
+
+        # ---------- page switching ----------
+
+        def _show_list(self):
+            if self._active_panel is not None:
+                self._active_panel.leave()
+                self._active_panel = None
+            self._enroll_frame.pack_forget()
+            for child in self._enroll_frame.winfo_children():
+                child.destroy()
+            self._refresh_list()
+            self._list_frame.pack(fill="both", expand=True)
+
+        def _show_enroll(self, name: str):
+            from whosathere.app.enroll_panel import EnrollPanel
+
+            self._list_frame.pack_forget()
+            for child in self._enroll_frame.winfo_children():
+                child.destroy()
+
+            ttk.Label(
+                self._enroll_frame,
+                text=f"Đăng ký / Enroll: {name}",
+                font=("Segoe UI", 11, "bold"),
+            ).pack(anchor="w", pady=(0, 8))
+
+            panel = EnrollPanel(
+                self._enroll_frame, self.root, self._store, fixed_name=name, on_saved=self._on_enroll_saved
+            )
+            panel.pack(fill="both", expand=False)
+            self._active_panel = panel
+
+            nav = ttk.Frame(self._enroll_frame)
+            nav.pack(side="bottom", fill="x", pady=(12, 0))
+            ttk.Button(nav, text="Hủy / Cancel", command=self._show_list).pack(side="left")
+
+            self._enroll_frame.pack(fill="both", expand=True)
+            panel.enter()
+
+        def _on_enroll_saved(self, name: str, n: int):
+            self.changed = True
+            self._notify_change()
+            # brief pause so the user sees the "n/N — saved" confirmation
+            self.root.after(400, self._show_list)
+
+        def _notify_change(self):
+            if on_change:
+                try:
+                    on_change()
+                except Exception:
+                    log.exception("faces manager on_change callback failed")
+
+        # ---------- actions ----------
+
+        def _add_face(self):
+            name = simpledialog.askstring(
+                "Thêm khuôn mặt / Add face", "Tên / Name:", parent=self.root
+            )
+            if name is None:
+                return
+            name = name.strip()
+            if not name:
+                return
+            self._show_enroll(name)
+
+        def _reenroll(self):
+            name = self._selected_name()
+            if name is None:
+                messagebox.showinfo(
+                    "Đăng ký lại / Re-enroll",
+                    "Chọn một tên trước / Select a name first",
+                    parent=self.root,
+                )
+                return
+            if not messagebox.askyesno(
+                "Đăng ký lại / Re-enroll",
+                f"Xóa và đăng ký lại '{name}'?\nRemove and re-enroll '{name}'?",
+                parent=self.root,
+            ):
+                return
+            try:
+                self._store.remove(name)
+            except Exception:
+                log.exception("failed to remove face before re-enroll")
+            self.changed = True
+            self._notify_change()
+            self._show_enroll(name)
+
+        def _remove(self):
+            name = self._selected_name()
+            if name is None:
+                messagebox.showinfo(
+                    "Xóa / Remove", "Chọn một tên trước / Select a name first", parent=self.root
+                )
+                return
+            if not messagebox.askyesno(
+                "Xóa / Remove", f"Xóa '{name}'?\nRemove '{name}'?", parent=self.root
+            ):
+                return
+            try:
+                removed = self._store.remove(name)
+            except Exception:
+                log.exception("failed to remove face")
+                removed = False
+            if removed:
+                self.changed = True
+                self._refresh_list()
+                self._notify_change()
+
+        def _on_close(self):
+            if self._active_panel is not None:
+                self._active_panel.leave()
+                self._active_panel = None
+            self.root.destroy()
+
+    root = tk.Tk()
+    app = _FacesApp(root)
+    try:
+        root.mainloop()
+    finally:
+        if app._active_panel is not None:
+            app._active_panel.leave()
+    return app.changed

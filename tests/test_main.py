@@ -44,3 +44,67 @@ def test_cmd_setup_returns_0_when_wizard_finished(monkeypatch):
         "whosathere.app.setup_wizard.run_setup_wizard", lambda: True
     )
     assert main_module.cmd_setup() == 0
+
+
+def test_faces_list_subcommand_routes_to_cmd_faces(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["whosathere", "faces", "list"])
+    called = {}
+
+    def fake_cmd_faces(action, name=None):
+        called["action"] = action
+        called["name"] = name
+        return 0
+
+    monkeypatch.setattr(main_module, "cmd_faces", fake_cmd_faces)
+    assert main_module.main() == 0
+    assert called == {"action": "list", "name": None}
+
+
+def test_faces_remove_subcommand_routes_to_cmd_faces_with_name(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["whosathere", "faces", "remove", "anh"])
+    called = {}
+
+    def fake_cmd_faces(action, name=None):
+        called["action"] = action
+        called["name"] = name
+        return 0
+
+    monkeypatch.setattr(main_module, "cmd_faces", fake_cmd_faces)
+    assert main_module.main() == 0
+    assert called == {"action": "remove", "name": "anh"}
+
+
+def test_cmd_faces_list_on_empty_store_prints_sane_message(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main_module, "app_data_dir", lambda: tmp_path)
+    assert main_module.cmd_faces("list") == 0
+    out = capsys.readouterr().out
+    assert "no enrolled owners" in out
+
+
+def test_cmd_faces_list_prints_names(tmp_path, monkeypatch, capsys):
+    from whosathere.enroll.store import OwnerStore
+
+    import numpy as np
+
+    monkeypatch.setattr(main_module, "app_data_dir", lambda: tmp_path)
+    OwnerStore(tmp_path / "owners.npz").save("anh", [np.ones(512, dtype=np.float32)])
+    assert main_module.cmd_faces("list") == 0
+    out = capsys.readouterr().out
+    assert "anh" in out
+
+
+def test_cmd_faces_remove_existing_returns_0(tmp_path, monkeypatch, capsys):
+    from whosathere.enroll.store import OwnerStore
+
+    import numpy as np
+
+    monkeypatch.setattr(main_module, "app_data_dir", lambda: tmp_path)
+    OwnerStore(tmp_path / "owners.npz").save("anh", [np.ones(512, dtype=np.float32)])
+    assert main_module.cmd_faces("remove", "anh") == 0
+    assert "removed" in capsys.readouterr().out
+
+
+def test_cmd_faces_remove_missing_returns_1(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main_module, "app_data_dir", lambda: tmp_path)
+    assert main_module.cmd_faces("remove", "nobody") == 1
+    assert "not found" in capsys.readouterr().out

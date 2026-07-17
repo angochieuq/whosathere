@@ -36,3 +36,25 @@ class OwnerStore:
 
     def names(self) -> list[str]:
         return list(self._read().keys())
+
+    def counts(self) -> dict[str, int]:
+        """Sample count per enrolled name (cheap: just len() on already-loaded arrays)."""
+        return {k: len(v) for k, v in self._read().items()}
+
+    def remove(self, name: str) -> bool:
+        """Remove all samples for `name`. Returns True if it existed.
+
+        Atomic rewrite (same tmp+os.replace pattern as save()). Removing the
+        last name leaves an empty/absent store, so a subsequent load_all()
+        raises NoOwnersError again, same as a freshly-installed machine.
+        """
+        data = self._read()
+        if name not in data:
+            return False
+        del data[name]
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        with open(tmp, "wb") as f:
+            np.savez(f, **data)  # file handle keeps savez from appending .npz to the name
+        os.replace(tmp, self._path)
+        return True

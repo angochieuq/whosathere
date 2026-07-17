@@ -333,6 +333,38 @@ def test_alert_dispatch_success_keeps_alert_sent_true(tmp_path):
     assert len(spy.alerts) == 1
 
 
+def test_set_matcher_swaps_matcher_mid_run(tmp_path):
+    """A face added/removed via the faces manager while the agent is running
+    should take effect on the very next step() once set_matcher() swaps the
+    matcher in -- no restart required."""
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [OWNER]
+
+    # Before the swap, the original FakeMatcher recognizes OWNER: stays
+    # silent, no incident.
+    agent.step()
+    clock.t += 2
+    assert agent.policy.state is State.ARMED
+    assert agent.current_incident is None
+
+    # Swap in a matcher that no longer recognizes anyone as the owner (e.g.
+    # the owner's only enrolled face was just removed via the faces
+    # manager). The same OWNER embedding must now classify as STRANGER.
+    class AllStrangerMatcher:
+        def match(self, e):
+            return False, 0.0
+
+    agent.set_matcher(AllStrangerMatcher())
+
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+
+    assert agent.policy.state is State.INCIDENT
+    assert agent.current_incident is not None
+
+
 def test_incident_upgrade_to_full_sends_second_alert(tmp_path):
     agent, pipeline, spy, clock = make_agent(tmp_path)
     # Lock and trigger incident with 3 stranger steps

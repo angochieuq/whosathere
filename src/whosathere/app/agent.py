@@ -67,6 +67,15 @@ class Agent:
         with self._lock:
             self._execute(self.policy.on_manual_disarm())
 
+    def set_matcher(self, matcher) -> None:
+        """Swap the face matcher (e.g. after faces are added/removed via the
+        faces manager). Thread-safe: takes the same lock step()/on_lock()/etc
+        use, so it can be called from the tray's GUI thread while the agent
+        loop is running.
+        """
+        with self._lock:
+            self._matcher = matcher
+
     # -- main loop iteration -------------------------------------------------
     def step(self) -> None:
         with self._lock:

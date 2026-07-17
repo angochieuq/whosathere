@@ -1,8 +1,15 @@
+import os
 import sys
 import time
 
 import cv2
 import numpy as np
+
+
+def open_camera_privacy_settings() -> None:
+    """Open Windows camera privacy settings (no-op off-Windows)."""
+    if sys.platform == "win32":
+        os.startfile("ms-settings:privacy-webcam")
 
 
 class Camera:

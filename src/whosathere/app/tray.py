@@ -6,6 +6,12 @@ from PIL import Image, ImageDraw
 
 log = logging.getLogger(__name__)
 
+# Guards against opening two faces-manager windows at once (a second click
+# while the dialog is already up is a no-op instead of spawning another Tk
+# root from a background thread).
+_faces_manager_lock = threading.Lock()
+_faces_manager_open = False
+
 
 def _icon_image(armed: bool, camera_ok: bool = True) -> Image.Image:
     img = Image.new("RGB", (64, 64), (30, 30, 30))
@@ -21,10 +27,11 @@ def _icon_image(armed: bool, camera_ok: bool = True) -> Image.Image:
 
 
 class Tray:
-    def __init__(self, agent, incidents_dir, on_quit):
+    def __init__(self, agent, incidents_dir, on_quit, reload_faces=None):
         self._agent = agent
         self._incidents_dir = incidents_dir
         self._on_quit = on_quit
+        self._reload_faces = reload_faces
         self._icon = pystray.Icon(
             "whosathere",
             _icon_image(False),
@@ -33,6 +40,7 @@ class Tray:
                 pystray.MenuItem("Arm now / Bật canh", lambda: self._agent.arm()),
                 pystray.MenuItem("Disarm / Tắt canh", lambda: self._agent.disarm()),
                 pystray.MenuItem("Open incidents / Mở log", self._open_incidents),
+                pystray.MenuItem("Manage faces / Quản lý khuôn mặt", self._manage_faces),
                 pystray.MenuItem(
                     "Start with Windows / Khởi động cùng Windows",
                     self._toggle_autostart,
@@ -46,6 +54,28 @@ class Tray:
         import os
 
         os.startfile(self._incidents_dir)  # noqa: S606 - local dir, user action
+
+    def _manage_faces(self):
+        global _faces_manager_open
+        with _faces_manager_lock:
+            if _faces_manager_open:
+                return
+            _faces_manager_open = True
+        threading.Thread(
+            target=self._run_faces_manager, daemon=True, name="faces-manager"
+        ).start()
+
+    def _run_faces_manager(self):
+        global _faces_manager_open
+        try:
+            from whosathere.app.faces_gui import run_faces_manager
+
+            run_faces_manager(on_change=self._reload_faces)
+        except Exception:
+            log.exception("faces manager failed")
+        finally:
+            with _faces_manager_lock:
+                _faces_manager_open = False
 
     def _autostart_enabled(self) -> bool:
         try:

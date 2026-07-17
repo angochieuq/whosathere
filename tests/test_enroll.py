@@ -55,3 +55,40 @@ def test_save_leaves_no_tmp_file(tmp_path):
     s.save("anh", [unit(2)])
     assert s.load_all().shape == (2, 512)
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_remove_existing_name_returns_true_and_drops_it(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1)])
+    s.save("vo", [unit(2)])
+    assert s.remove("anh") is True
+    assert s.names() == ["vo"]
+    assert s.load_all().shape == (1, 512)
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_remove_missing_name_returns_false(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1)])
+    assert s.remove("nobody") is False
+    assert s.names() == ["anh"]
+
+
+def test_remove_missing_name_on_empty_store_returns_false(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    assert s.remove("nobody") is False
+
+
+def test_remove_last_name_then_load_all_raises(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1)])
+    assert s.remove("anh") is True
+    with pytest.raises(NoOwnersError):
+        s.load_all()
+
+
+def test_counts_reports_sample_count_per_name(tmp_path):
+    s = OwnerStore(tmp_path / "owners.npz")
+    s.save("anh", [unit(1), unit(2)])
+    s.save("vo", [unit(3)])
+    assert s.counts() == {"anh": 2, "vo": 1}

@@ -22,6 +22,16 @@ def cmd_enroll(name: str) -> int:
     n = run_enrollment(name, camera, FacePipeline(), OwnerStore(app_data_dir() / "owners.npz"))
     camera.close()
     print(f"enrolled {n} face samples for '{name}'")
+    if n == 0:
+        print(
+            "hint: captured 0 samples - check (1) no other app is using the camera, "
+            "(2) Windows Settings > Privacy & security > Camera > allow desktop apps "
+            "(shortcut: ms-settings:privacy-webcam) / "
+            "goi y: khong chup duoc mau nao - kiem tra (1) khong app nao khac dang dung camera, "
+            "(2) Windows Settings > Privacy & security > Camera > cho phep desktop apps truy cap "
+            "(loi tat: ms-settings:privacy-webcam)",
+            file=sys.stderr,
+        )
     return 0 if n > 0 else 1
 
 
@@ -31,6 +41,28 @@ def cmd_set_token(token: str) -> int:
     set_telegram_token(token)
     print("telegram token stored in Windows Credential Manager")
     return 0
+
+
+def cmd_faces(action: str, name: str | None = None) -> int:
+    from whosathere.enroll.store import OwnerStore
+
+    store = OwnerStore(app_data_dir() / "owners.npz")
+    if action == "list":
+        names = store.names()
+        if not names:
+            print("no enrolled owners")
+        else:
+            for n in names:
+                print(n)
+        return 0
+    if action == "remove":
+        assert name is not None
+        if store.remove(name):
+            print(f"removed '{name}'")
+            return 0
+        print(f"not found: '{name}'")
+        return 1
+    return 2
 
 
 def cmd_calibrate() -> int:
@@ -147,7 +179,22 @@ def cmd_run() -> int:
         nonlocal running
         running = False
 
-    tray = Tray(agent, incidents_dir, on_quit=quit_)
+    def reload_faces():
+        """Rebuild the agent's FaceMatcher from the owner store on disk.
+        Passed into Tray as the faces-manager's on_change callback, so
+        adding/re-enrolling/removing a face from the tray dialog takes
+        effect on the next agent.step() without restarting the app.
+        """
+        try:
+            new_owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
+        except NoOwnersError:
+            log.warning(
+                "faces manager left no enrolled owners - keeping the previous matcher"
+            )
+            return
+        agent.set_matcher(FaceMatcher(new_owners, cfg.match_threshold))
+
+    tray = Tray(agent, incidents_dir, on_quit=quit_, reload_faces=reload_faces)
     tray.run_detached()
 
     while running:
@@ -193,6 +240,11 @@ def main() -> int:
     sub.add_parser("setup")
     a = sub.add_parser("autostart")
     a.add_argument("action", choices=["on", "off"])
+    f = sub.add_parser("faces")
+    faces_sub = f.add_subparsers(dest="faces_action", required=True)
+    faces_sub.add_parser("list")
+    faces_remove = faces_sub.add_parser("remove")
+    faces_remove.add_argument("name")
     if len(sys.argv) == 1:
         sys.argv.append("run")
     args = p.parse_args()
@@ -208,6 +260,10 @@ def main() -> int:
         return cmd_setup()
     if args.cmd == "autostart":
         return cmd_autostart(args.action)
+    if args.cmd == "faces":
+        if args.faces_action == "remove":
+            return cmd_faces("remove", args.name)
+        return cmd_faces(args.faces_action)
     return 2
 
 

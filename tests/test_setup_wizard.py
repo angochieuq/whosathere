@@ -126,3 +126,5 @@ def test_setup_wizard_module_does_not_import_tkinter():
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert out.stdout.strip() == "False"
+
+

@@ -91,9 +91,6 @@ def run_setup_wizard() -> bool:
 
     log = logging.getLogger(__name__)
 
-    CAMERA_ERROR_ATTEMPTS = 60  # ~3s at 50ms tick before showing "camera unavailable"
-    PREVIEW_SIZE = (360, 270)
-
     class _WizardApp:
         def __init__(self, root: tk.Tk):
             self.root = root
@@ -102,21 +99,9 @@ def run_setup_wizard() -> bool:
             self._page = 1
             self._pages: dict[int, ttk.Frame] = {}
 
-            # background model load (started while page 1 is showing)
-            self._pipeline = None
-            self._pipeline_error: Exception | None = None
-            threading.Thread(target=self._load_pipeline, daemon=True).start()
-
-            # page 2 (enroll) state
-            self._camera = None
-            self._camera_attempts = 0
-            self._camera_error_shown = False
-            self._preview_photo = None
-            self._latest_frame = None
-            self._collector = None
-            self._scanning = False
-            self._enrolled_count = 0
-            self._preview_after_id = None
+            # page 2 (enroll) state -- lives in the shared EnrollPanel widget,
+            # built in _build_page2()
+            self._enroll_panel = None
 
             # page 3 (telegram) state -- nothing persistent needed
 
@@ -154,13 +139,13 @@ def run_setup_wizard() -> bool:
 
         def _show_page(self, n: int):
             if self._page == 2 and n != 2:
-                self._stop_camera()
+                self._enroll_panel.leave()
             for i, frame in self._pages.items():
                 frame.pack_forget()
             self._page = n
             self._pages[n].pack(fill="both", expand=True, padx=16, pady=16)
             if n == 2:
-                self._enter_page2()
+                self._enroll_panel.enter()
 
         # ---------- page 1: welcome ----------
 
@@ -207,6 +192,9 @@ def run_setup_wizard() -> bool:
         # ---------- page 2: enroll ----------
 
         def _build_page2(self):
+            from whosathere.app.enroll_panel import EnrollPanel
+            from whosathere.enroll.store import OwnerStore
+
             f = ttk.Frame(self._container)
             self._pages[2] = f
 
@@ -217,40 +205,15 @@ def run_setup_wizard() -> bool:
                 bold=True,
             ).pack(anchor="w", pady=(0, 8))
 
-            self._preview_label = ttk.Label(f, text="", anchor="center", background="#222222")
-            self._preview_label.pack(pady=4)
-            self._preview_label.configure(width=45)
-
-            self._camera_error_label = ttk.Label(
-                f, text="", foreground="#c0392b", wraplength=500
-            )
-            self._camera_error_label.pack(anchor="w")
-            self._retry_button = ttk.Button(
-                f, text="Thử lại / Retry", command=self._retry_camera
-            )
+            store = OwnerStore(app_data_dir() / "owners.npz")
+            self._enroll_panel = EnrollPanel(f, self.root, store, on_saved=self._on_enroll_saved)
+            self._enroll_panel.pack(fill="both", expand=False)
 
             self._bi(
                 f,
                 "Nhìn thẳng camera, xoay nhẹ đầu sang trái/phải.",
                 "Look straight at the camera, gently turn your head left/right.",
             ).pack(anchor="w", pady=(8, 4))
-
-            name_row = ttk.Frame(f)
-            name_row.pack(anchor="w", fill="x", pady=4)
-            ttk.Label(name_row, text="Tên / Name:").pack(side="left")
-            self._name_var = tk.StringVar(value="owner")
-            ttk.Entry(name_row, textvariable=self._name_var, width=24).pack(
-                side="left", padx=(8, 0)
-            )
-
-            self._progress_var = tk.StringVar(value="")
-            ttk.Label(f, textvariable=self._progress_var).pack(anchor="w", pady=4)
-
-            self._start_button = ttk.Button(
-                f, text="Đang tải model… / Loading model…", command=self._start_scan
-            )
-            self._start_button.pack(anchor="w", pady=4)
-            self._start_button.state(["disabled"])
 
             nav = ttk.Frame(f)
             nav.pack(side="bottom", fill="x", pady=(12, 0))
@@ -263,145 +226,8 @@ def run_setup_wizard() -> bool:
             self._next2_button.pack(side="right")
             self._next2_button.state(["disabled"])
 
-        def _load_pipeline(self):
-            try:
-                from whosathere.vision.face import FacePipeline
-
-                pipeline = FacePipeline()
-            except Exception as e:  # noqa: BLE001 - report to UI, don't crash the thread
-                self._pipeline_error = e
-                log.exception("failed to load face model")
-                return
-            self._pipeline = pipeline
-            try:
-                self.root.after(0, self._on_pipeline_ready)
-            except Exception:
-                pass  # window may already be closed
-
-        def _on_pipeline_ready(self):
-            if self._pipeline is not None and not self._scanning and not self._collector:
-                self._start_button.state(["!disabled"])
-                self._start_button.configure(text="Bắt đầu quét / Start scan")
-            elif self._pipeline_error is not None:
-                self._start_button.configure(
-                    text="Lỗi tải model / Model load failed"
-                )
-
-        def _enter_page2(self):
-            self._camera_attempts = 0
-            self._camera_error_shown = False
-            self._camera_error_label.configure(text="")
-            self._retry_button.pack_forget()
-            if self._camera is None:
-                from whosathere.capture.camera import Camera
-
-                self._camera = Camera()
-            if self._pipeline is not None and not self._scanning and self._enrolled_count == 0:
-                self._start_button.state(["!disabled"])
-                self._start_button.configure(text="Bắt đầu quét / Start scan")
-            self._tick_preview()
-
-        def _stop_camera(self):
-            if self._preview_after_id is not None:
-                try:
-                    self.root.after_cancel(self._preview_after_id)
-                except Exception:
-                    pass
-                self._preview_after_id = None
-            if self._camera is not None:
-                try:
-                    self._camera.close()
-                except Exception:
-                    log.exception("failed to close camera")
-                self._camera = None
-
-        def _retry_camera(self):
-            self._camera_attempts = 0
-            self._camera_error_shown = False
-            self._camera_error_label.configure(text="")
-            self._retry_button.pack_forget()
-            from whosathere.capture.camera import Camera
-
-            self._camera = Camera()
-            self._tick_preview()
-
-        def _tick_preview(self):
-            if self._page != 2 or self._camera is None:
-                return
-            frame = self._camera.read()
-            if frame is not None:
-                self._camera_attempts = 0
-                self._latest_frame = frame
-                self._render_preview(frame)
-            else:
-                self._camera_attempts += 1
-                if self._camera_attempts > CAMERA_ERROR_ATTEMPTS and not self._camera_error_shown:
-                    self._show_camera_error()
-            self._preview_after_id = self.root.after(50, self._tick_preview)
-
-        def _render_preview(self, frame_bgr):
-            import cv2
-            from PIL import Image, ImageTk
-
-            rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-            img = Image.fromarray(rgb).resize(PREVIEW_SIZE)
-            photo = ImageTk.PhotoImage(img)
-            self._preview_photo = photo  # keep a reference or Tk garbage-collects it
-            self._preview_label.configure(image=photo, text="")
-
-        def _show_camera_error(self):
-            self._camera_error_shown = True
-            self._camera_error_label.configure(
-                text=(
-                    "Không thấy camera. Kiểm tra kết nối / quyền truy cập camera.\n"
-                    "Camera not found. Check the connection / camera permission."
-                )
-            )
-            self._retry_button.pack(anchor="w", pady=4)
-
-        def _start_scan(self):
-            if self._pipeline is None or self._scanning:
-                return
-            self._scanning = True
-            self._collector = EnrollCollector(self._pipeline, shots=SHOTS)
-            self._start_button.state(["disabled"])
-            self._start_button.configure(text="Đang quét… / Scanning…")
-            self._progress_var.set(f"0/{SHOTS}…")
-            threading.Thread(target=self._scan_loop, daemon=True).start()
-
-        def _scan_loop(self):
-            last_seen = None
-            collector = self._collector
-            while self._scanning and not collector.done:
-                frame = self._latest_frame
-                if frame is not None and frame is not last_seen:
-                    last_seen = frame
-                    n = collector.feed(frame)
-                    self.root.after(0, lambda n=n: self._progress_var.set(f"{n}/{SHOTS}…"))
-            if not self._scanning:
-                return  # cancelled (window closed mid-scan)
-            name = self._name_var.get().strip() or "owner"
-            try:
-                from whosathere.enroll.store import OwnerStore
-
-                store = OwnerStore(app_data_dir() / "owners.npz")
-                n = collector.save(store, name)
-            except Exception:
-                log.exception("failed to save enrollment")
-                n = 0
-            self._scanning = False
-            self.root.after(0, lambda: self._on_scan_done(n))
-
-        def _on_scan_done(self, n: int):
-            self._enrolled_count = n
-            if n >= SHOTS:
-                self._progress_var.set(f"{n}/{SHOTS} — đã lưu / saved")
-                self._next2_button.state(["!disabled"])
-                self._start_button.configure(text="Đã hoàn tất / Done")
-            else:
-                self._progress_var.set(f"{n}/{SHOTS} — chưa đủ, thử lại / not enough, retry")
-                self._start_button.state(["!disabled"])
-                self._start_button.configure(text="Bắt đầu quét / Start scan")
+        def _on_enroll_saved(self, name: str, n: int):
+            self._next2_button.state(["!disabled"])
 
         # ---------- page 3: telegram ----------
 
@@ -548,12 +374,11 @@ def run_setup_wizard() -> bool:
                 except Exception:
                     log.exception("failed to enable autostart")
             self.finished = True
-            self._stop_camera()
+            self._enroll_panel.leave()
             self.root.destroy()
 
         def _on_close(self):
-            self._scanning = False
-            self._stop_camera()
+            self._enroll_panel.leave()
             self.root.destroy()
 
     root = tk.Tk()
@@ -561,5 +386,5 @@ def run_setup_wizard() -> bool:
     try:
         root.mainloop()
     finally:
-        app._stop_camera()
+        app._enroll_panel.leave()
     return app.finished

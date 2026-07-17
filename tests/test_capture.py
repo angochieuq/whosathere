@@ -23,3 +23,23 @@ def test_camera_reads_frame():
     frame = cam.read()
     cam.close()
     assert frame is not None and frame.ndim == 3
+
+
+def test_open_camera_privacy_settings_noop_off_windows(monkeypatch):
+    from whosathere.capture import camera
+
+    monkeypatch.setattr(camera.sys, "platform", "linux")
+    called = []
+    monkeypatch.setattr(camera.os, "startfile", lambda path: called.append(path), raising=False)
+    camera.open_camera_privacy_settings()
+    assert called == []
+
+
+def test_open_camera_privacy_settings_opens_ms_settings_on_windows(monkeypatch):
+    from whosathere.capture import camera
+
+    monkeypatch.setattr(camera.sys, "platform", "win32")
+    called = []
+    monkeypatch.setattr(camera.os, "startfile", lambda path: called.append(path), raising=False)
+    camera.open_camera_privacy_settings()
+    assert called == ["ms-settings:privacy-webcam"]

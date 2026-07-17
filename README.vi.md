@@ -81,9 +81,9 @@ whosathere set-telegram-token <YOUR_BOT_TOKEN>
 whosathere run
 ```
 
-Tùy chọn: `whosathere calibrate` hiển thị điểm số match theo thời gian thực so với khuôn mặt đã đăng ký, giúp bạn kiểm tra `match_threshold` trước khi tin tưởng nó; `whosathere autostart {on,off}` bật/tắt việc tự động chạy WhoSatHere mỗi khi bạn đăng nhập Windows.
+Tùy chọn: `whosathere calibrate` hiển thị điểm số match theo thời gian thực so với khuôn mặt đã đăng ký, giúp bạn kiểm tra `match_threshold` trước khi tin tưởng nó; `whosathere autostart {on,off}` bật/tắt việc tự động chạy WhoSatHere mỗi khi bạn đăng nhập Windows. `whosathere faces list` / `whosathere faces remove <ten>` quản lý khuôn mặt đã đăng ký từ dòng lệnh.
 
-Icon trên tray cho biết ngay trạng thái đang canh (đỏ) hay đã tắt canh (xanh), với menu chuột phải gồm **Arm now**, **Disarm**, **Open incidents**, **Start with Windows**, và **Quit**.
+Icon trên tray cho biết ngay trạng thái đang canh (đỏ) hay đã tắt canh (xanh), với menu chuột phải gồm **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (thêm, đăng ký lại, hoặc xóa khuôn mặt đã đăng ký mà không cần khởi động lại), **Start with Windows**, và **Quit**.
 
 ## Cấu hình
 
@@ -115,6 +115,25 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 - **Không có liveness detection.** Nhận diện dựa trên ảnh 2D (SCRFD để detect + embedding kiểu ArcFace qua InsightFace `buffalo_sc`). Về nguyên tắc, một tấm ảnh in đủ chất lượng hoặc ảnh phát lại trên màn hình của khuôn mặt chủ máy có thể bị nhận nhầm là chủ máy. Liveness detection nằm trong roadmap, chưa có ở bản MVP.
 - **Không chống được kẻ tấn công có quyền admin.** Bất kỳ ai có quyền quản trị trên máy đều có thể tắt tiến trình WhoSatHere, vô hiệu hóa nó, hoặc can thiệp vào file của nó. Công cụ không thể bảo vệ trước kẻ tấn công đã kiểm soát được hệ điều hành.
 - **Đây là phát hiện & răn đe, không phải kiểm soát truy cập.** WhoSatHere không bao giờ chặn đăng nhập, không khóa ai ra khỏi máy, và không thay thế cho mã hóa ổ đĩa, Windows Hello, hay mật khẩu tài khoản mạnh. Hãy nghĩ về nó như một camera hướng vào chiếc ghế của bạn, chứ không phải ổ khóa trên cửa.
+
+## Khắc phục sự cố
+
+**Không mở được camera, hoặc live preview không hiện hình.** Gần như luôn
+là một trong hai nguyên nhân sau:
+
+1. **App khác đang dùng camera** (cuộc gọi video, một phiên WhoSatHere
+   khác, app Camera của Windows, v.v.) — đóng app đó rồi thử lại.
+2. **Windows đang chặn desktop app truy cập camera.** Mở *Settings →
+   Privacy & security → Camera* và bật **"Let desktop apps access your
+   camera"**. Màn hình báo lỗi camera của wizard thiết lập có sẵn nút
+   **"Mở cài đặt quyền Camera / Open camera privacy settings"** để đi thẳng
+   tới đó — không cần tự tìm trong Settings.
+
+`whosathere enroll` cũng in ra gợi ý tương tự nếu không chụp được mẫu nào.
+
+**Icon trên tray màu vàng.** Nghĩa là camera hiện không khả dụng (cùng hai
+nguyên nhân ở trên) — WhoSatHere tự động thử lại theo backoff, icon sẽ trở
+về đỏ/xanh ngay khi camera hoạt động lại.
 
 ## Lộ trình
 
