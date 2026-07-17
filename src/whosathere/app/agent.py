@@ -1,0 +1,120 @@
+import time
+from typing import Callable
+
+import cv2
+import numpy as np
+
+from whosathere.capture.screen import ScreenshotError, active_window_title, grab_screenshot
+from whosathere.config import Config
+from whosathere.incident.recorder import Incident, IncidentRecorder
+from whosathere.notify.base import Alert, Dispatcher
+from whosathere.policy.engine import Action, Observation, PolicyEngine, State
+
+
+class Agent:
+    def __init__(
+        self,
+        config: Config,
+        camera,
+        pipeline,
+        matcher,
+        gate,
+        policy: PolicyEngine,
+        recorder: IncidentRecorder,
+        dispatcher: Dispatcher,
+        screenshot_fn: Callable[[], bytes] = grab_screenshot,
+        window_fn: Callable[[], str] = active_window_title,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self._cfg = config
+        self._camera = camera
+        self._pipeline = pipeline
+        self._matcher = matcher
+        self._gate = gate
+        self.policy = policy
+        self._recorder = recorder
+        self._dispatcher = dispatcher
+        self._screenshot = screenshot_fn
+        self._window = window_fn
+        self._clock = clock
+        self.current_incident: Incident | None = None
+        self._incident_mode = "webcam"
+        self._last_screenshot = 0.0
+        self._alert_sent = False
+
+    # -- external events ----------------------------------------------------
+    def on_lock(self) -> None:
+        self._execute(self.policy.on_lock())
+
+    def on_unlock(self) -> None:
+        self._execute(self.policy.on_unlock())
+
+    def arm(self) -> None:
+        self._execute(self.policy.on_manual_arm())
+
+    def disarm(self) -> None:
+        self._execute(self.policy.on_manual_disarm())
+
+    # -- main loop iteration -------------------------------------------------
+    def step(self) -> None:
+        self._execute(self.policy.tick())
+        if self.policy.state is State.DISARMED:
+            return
+        frame = self._camera.read()
+        if frame is None:
+            self._camera_lost()
+            return
+        if self._gate.changed(frame):
+            obs = self._observe(frame)
+            self._execute(self.policy.on_observation(obs), frame=frame)
+        if self.policy.state is State.INCIDENT and self.current_incident:
+            self._record(frame)
+
+    def _observe(self, frame: np.ndarray) -> Observation:
+        embs = self._pipeline.embeddings(frame)
+        if not embs:
+            return Observation.NO_FACE
+        results = [self._matcher.match(e) for e in embs]
+        if any(ok for ok, _ in results):
+            return Observation.OWNER
+        return Observation.STRANGER
+
+    def _execute(self, actions: list[Action], frame: np.ndarray | None = None) -> None:
+        for a in actions:
+            if a in (Action.START_INCIDENT_WEBCAM, Action.START_INCIDENT_FULL):
+                self._incident_mode = "full" if a is Action.START_INCIDENT_FULL else "webcam"
+                self.current_incident = self._recorder.start(mode=self._incident_mode)
+                self._alert_sent = False
+                if frame is not None:
+                    self._record(frame)
+            elif a is Action.STOP_INCIDENT and self.current_incident:
+                self.current_incident.close()
+                self.current_incident = None
+                self._recorder.enforce_quota()
+
+    def _record(self, frame: np.ndarray) -> None:
+        inc = self.current_incident
+        assert inc is not None
+        inc.add_webcam(frame)
+        if not self._alert_sent:
+            self._alert_sent = True
+            ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            alert = Alert(
+                title="WhoSatHere: stranger detected",
+                body=f"mode={self._incident_mode} incident={inc.id}",
+                photo_jpeg=jpeg.tobytes() if ok else None,
+            )
+            inc.log("alert_dispatch", results=self._dispatcher.dispatch(alert))
+        if self._incident_mode == "full":
+            now = self._clock()
+            if now - self._last_screenshot >= self._cfg.screenshot_interval_s:
+                self._last_screenshot = now
+                try:
+                    inc.add_screenshot(self._screenshot())
+                    inc.log("active_window", title=self._window())
+                except ScreenshotError as e:
+                    inc.log("screenshot_failed", error=str(e))
+
+    def _camera_lost(self) -> None:
+        if self.policy.state in (State.ARMED, State.INCIDENT) and self.current_incident:
+            self.current_incident.log("camera_lost")
