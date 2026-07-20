@@ -47,16 +47,40 @@ Every incident is written to its own timestamped folder with a `timeline.jsonl` 
 
 ## Install
 
+**Recommended: the Windows installer.** Run **`WhoSatHere-Setup.exe`** — a
+standard Windows setup (English/Vietnamese) that needs no admin rights and no
+Python. It installs per-user, creates Start Menu and Desktop shortcuts, and
+registers WhoSatHere in *Settings → Apps → Installed apps*. Build it from
+source in two steps:
+
 ```bash
-pip install whosathere
+pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (portable app)
+iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 ```
 
-Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) is on the [roadmap](#roadmap) — for now, `pip install` is the supported path, and a PyInstaller onedir build (see `packaging/whosathere.spec`) can be produced from source for a no-Python-required distributable.
+Alternatives:
+
+- **Portable:** just copy the `dist/whosathere/` folder anywhere and
+  double-click `whosathere.exe` — no install step at all.
+- **pip** (requires Windows and Python 3.11+):
+
+  ```bash
+  pip install whosathere
+  ```
 
 ### Uninstall
 
-- **Packaged build:** double-click **`Uninstall.bat`** in the program folder (next to `whosathere.exe`). It stops the app, removes the start-with-Windows entry, deletes the stored Telegram/Zalo tokens and email password from Windows Credential Manager, optionally deletes your data (enrolled faces, config, captured incidents — it asks first), removes the desktop shortcut, and finally deletes the program folder itself.
-- **pip install:** run `whosathere uninstall` (same cleanup, interactive prompts; add `--yes` and optionally `--delete-data` for non-interactive use), then `pip uninstall whosathere`.
+- **Installed with `WhoSatHere-Setup.exe`:** uninstall from *Settings → Apps →
+  Installed apps → WhoSatHere* (or run `unins000.exe` next to
+  `whosathere.exe`). The uninstaller stops the app, removes the
+  start-with-Windows entry, deletes the stored Telegram/Zalo tokens and email
+  password from Windows Credential Manager, and asks whether to also delete
+  your data (enrolled faces, config, captured incidents).
+- **Portable build:** double-click **`Uninstall.bat`** in the program folder —
+  same cleanup, then it deletes the program folder itself.
+- **pip install:** run `whosathere uninstall` (same cleanup, interactive
+  prompts; add `--yes` and optionally `--delete-data` for non-interactive
+  use), then `pip uninstall whosathere`.
 
 ## Quick start
 
@@ -193,7 +217,7 @@ reachable again.
 - Liveness detection to reduce photo-spoofing risk.
 - More notifiers: native Discord, ntfy.
 - DPAPI-based encryption of the incident timeline at rest.
-- A proper Inno Setup Windows installer, so end users don't need Python.
+- Signed installer binaries published as GitHub Releases.
 
 ## Contributing
 

@@ -47,16 +47,39 @@ Mỗi incident được ghi vào một thư mục riêng có timestamp, kèm fil
 
 ## Cài đặt
 
+**Khuyên dùng: bộ cài Windows.** Chạy **`WhoSatHere-Setup.exe`** — bộ cài
+Windows chuẩn (có tiếng Việt), không cần quyền admin, không cần Python. Nó cài
+theo từng người dùng, tạo shortcut ở Start Menu và Desktop, và đăng ký
+WhoSatHere vào *Settings → Apps → Installed apps*. Build từ mã nguồn qua hai
+bước:
+
 ```bash
-pip install whosathere
+pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (bản portable)
+iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 ```
 
-Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵn (Inno Setup) nằm trong [lộ trình](#lộ-trình) — hiện tại `pip install` là cách được hỗ trợ chính thức; ngoài ra bạn có thể build bản PyInstaller onedir từ mã nguồn (xem `packaging/whosathere.spec`) để có bản phân phối không cần cài Python.
+Cách khác:
+
+- **Portable:** chỉ cần chép thư mục `dist/whosathere/` tới đâu tuỳ bạn rồi
+  double-click `whosathere.exe` — không cần bước cài đặt nào.
+- **pip** (yêu cầu Windows và Python 3.11+):
+
+  ```bash
+  pip install whosathere
+  ```
 
 ### Gỡ cài đặt
 
-- **Bản đóng gói (exe):** double-click **`Uninstall.bat`** trong thư mục chương trình (cạnh `whosathere.exe`). Nó sẽ tắt app, gỡ mục khởi động cùng Windows, xoá token Telegram/Zalo và mật khẩu email khỏi Windows Credential Manager, hỏi bạn có muốn xoá luôn dữ liệu không (khuôn mặt đã đăng ký, config, bằng chứng đã chụp), xoá shortcut ngoài Desktop, và cuối cùng tự xoá cả thư mục chương trình.
-- **Bản pip:** chạy `whosathere uninstall` (dọn dẹp y hệt, có hỏi từng bước; thêm `--yes` và `--delete-data` nếu muốn chạy không cần hỏi), sau đó `pip uninstall whosathere`.
+- **Cài bằng `WhoSatHere-Setup.exe`:** gỡ trong *Settings → Apps → Installed
+  apps → WhoSatHere* (hoặc chạy `unins000.exe` cạnh `whosathere.exe`). Trình
+  gỡ sẽ tắt app, gỡ mục khởi động cùng Windows, xoá token Telegram/Zalo và mật
+  khẩu email khỏi Windows Credential Manager, và hỏi bạn có muốn xoá luôn dữ
+  liệu không (khuôn mặt đã đăng ký, config, bằng chứng đã chụp).
+- **Bản portable:** double-click **`Uninstall.bat`** trong thư mục chương
+  trình — dọn dẹp y hệt, sau đó tự xoá cả thư mục chương trình.
+- **Bản pip:** chạy `whosathere uninstall` (dọn dẹp y hệt, có hỏi từng bước;
+  thêm `--yes` và `--delete-data` nếu muốn chạy không cần hỏi), sau đó
+  `pip uninstall whosathere`.
 
 ## Bắt đầu nhanh
 
@@ -191,7 +214,7 @@ về đỏ/xanh ngay khi camera hoạt động lại.
 - Liveness detection để giảm rủi ro bị lừa bằng ảnh in.
 - Thêm notifier: Discord native, ntfy.
 - Mã hóa DPAPI cho timeline incident khi lưu trữ.
-- Bộ cài đặt Windows Inno Setup chính thức, để người dùng cuối không cần cài Python.
+- Ký số (code signing) bộ cài và phát hành trên GitHub Releases.
 
 ## Đóng góp
 
