@@ -56,10 +56,18 @@ class EnrollCollector:
     progress (e.g. "3/8...").
     """
 
-    def __init__(self, pipeline, shots: int = SHOTS):
+    def __init__(self, pipeline, shots: int = SHOTS, min_interval_s: float = 0.0, clock=None):
+        import time
+
         self._pipeline = pipeline
         self.shots = shots
         self._samples: list = []
+        # Pacing: accept at most one sample per min_interval_s, so a webcam
+        # burst (~30 near-identical frames/s) can't fill all 8 shots in under
+        # a second. Spread-out samples give the matcher pose variety.
+        self._min_interval_s = min_interval_s
+        self._clock = clock if clock is not None else time.monotonic
+        self._last_accept: float | None = None
 
     @property
     def done(self) -> bool:
@@ -73,9 +81,17 @@ class EnrollCollector:
         """Run detection on `frame`; keep it if it has exactly one face. Returns count so far."""
         if frame is None or self.done:
             return len(self._samples)
+        now = self._clock()
+        if (
+            self._last_accept is not None
+            and self._min_interval_s > 0
+            and now - self._last_accept < self._min_interval_s
+        ):
+            return len(self._samples)
         embeddings = self._pipeline.embeddings(frame)
         if len(embeddings) == 1:
             self._samples.append(embeddings[0])
+            self._last_accept = now
         return len(self._samples)
 
     def save(self, store, name: str) -> int:

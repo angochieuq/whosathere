@@ -111,6 +111,13 @@ def cmd_calibrate() -> int:
 def cmd_run() -> int:
     logging.basicConfig(level=logging.INFO)
     log = logging.getLogger(__name__)
+    try:
+        from whosathere.app.logs import setup_file_logging
+
+        log_path = setup_file_logging()
+        log.info("=== whosathere run starting (log: %s) ===", log_path)
+    except Exception:
+        log.exception("file logging unavailable; continuing with stderr only")
 
     from whosathere.app.single_instance import SingleInstance
 

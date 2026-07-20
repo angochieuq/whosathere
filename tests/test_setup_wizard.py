@@ -339,3 +339,36 @@ def test_setup_wizard_module_does_not_import_tkinter():
     assert out.stdout.strip() == "False"
 
 
+
+
+def test_collector_paces_accepted_samples_with_min_interval():
+    """Regression: the GUI scan used to accept all 8 shots from ~1s of video
+    (burst of near-identical frames), which makes a weak matcher. With
+    min_interval_s the collector only accepts one sample per interval."""
+    t = {"now": 0.0}
+    per_frame = [[unit(i)] for i in range(1, 11)]
+    c = EnrollCollector(
+        FakePipeline(per_frame), shots=3, min_interval_s=0.4, clock=lambda: t["now"]
+    )
+    frame = np.zeros((4, 4, 3), np.uint8)
+
+    assert c.feed(frame) == 1        # first sample accepted at t=0
+    assert c.feed(frame) == 1        # too soon -> rejected
+    t["now"] = 0.39
+    assert c.feed(frame) == 1        # still too soon
+    t["now"] = 0.4
+    assert c.feed(frame) == 2        # interval elapsed -> accepted
+    t["now"] = 0.5
+    assert c.feed(frame) == 2
+    t["now"] = 0.8
+    assert c.feed(frame) == 3
+    assert c.done is True
+
+
+def test_collector_default_has_no_pacing():
+    """Default stays burst-friendly for existing callers/tests."""
+    per_frame = [[unit(1)], [unit(2)]]
+    c = EnrollCollector(FakePipeline(per_frame), shots=2)
+    frame = np.zeros((4, 4, 3), np.uint8)
+    assert c.feed(frame) == 1
+    assert c.feed(frame) == 2

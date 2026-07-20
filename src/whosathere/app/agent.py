@@ -14,6 +14,12 @@ from whosathere.policy.engine import Action, Observation, PolicyEngine, State
 
 log = logging.getLogger(__name__)
 
+# While armed, classify faces at least this often even with zero motion.
+# The motion gate alone missed a real intruder: sitting down produces only
+# ~2-4s of frame diff, then a still person generates no "changed" frames and
+# was never classified again, so suspect_frames was never reached.
+OBSERVE_HEARTBEAT_S = 3.0
+
 
 class Agent:
     def __init__(
@@ -48,6 +54,7 @@ class Agent:
         self._alert_sent = False
         self._alert_retry_at: float | None = None
         self._alert_thread: threading.Thread | None = None
+        self._last_observed: float | None = None
         self._lock = threading.RLock()
 
     # -- external events ----------------------------------------------------
@@ -93,8 +100,18 @@ class Agent:
             if not self.camera_ok:
                 self.camera_ok = True
                 log.info("camera recovered")
-            if self._gate.changed(frame):
+            now = self._clock()
+            heartbeat_due = (
+                self._last_observed is None
+                or now - self._last_observed >= OBSERVE_HEARTBEAT_S
+            )
+            if self._gate.changed(frame) or heartbeat_due:
+                self._last_observed = now
                 obs = self._observe(frame)
+                if obs is not Observation.NO_FACE:
+                    log.info(
+                        "observation: %s (state=%s)", obs.name, self.policy.state.name
+                    )
                 self._execute(self.policy.on_observation(obs))
             if self.policy.state is State.INCIDENT and self.current_incident:
                 self._record(frame)

@@ -1,9 +1,12 @@
+import logging
 import time
 from collections import deque
 from enum import Enum, auto
 from typing import Callable
 
 from whosathere.config import Config
+
+log = logging.getLogger(__name__)
 
 
 class State(Enum):
@@ -102,5 +105,7 @@ class PolicyEngine:
             self._stranger_times.popleft()
 
     def _enter(self, state: State) -> None:
+        if state is not self._state:
+            log.info("state: %s -> %s", self._state.name, state.name)
         self._state = state
         self._stranger_times.clear()

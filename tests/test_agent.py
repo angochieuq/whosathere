@@ -79,7 +79,12 @@ class FakeClock:
         return self.t
 
 
-def make_agent(tmp_path):
+class NeverMotion:
+    def changed(self, frame):
+        return False
+
+
+def make_agent(tmp_path, gate=None):
     cfg = Config()
     clock = FakeClock()
     pipeline = FakePipeline()
@@ -89,7 +94,7 @@ def make_agent(tmp_path):
         camera=FakeCamera(),
         pipeline=pipeline,
         matcher=FakeMatcher(),
-        gate=AlwaysMotion(),
+        gate=gate if gate is not None else AlwaysMotion(),
         policy=PolicyEngine(cfg, clock=clock),
         recorder=IncidentRecorder(tmp_path, quota_mb=500),
         dispatcher=Dispatcher([spy], retries=1, delay_s=0),
@@ -394,3 +399,36 @@ def test_incident_upgrade_to_full_sends_second_alert(tmp_path):
     # Verify exactly 2 alerts were sent
     assert len(spy.alerts) == 2
     assert "mode=full" in spy.alerts[1].body
+
+
+def test_still_stranger_fires_incident_without_motion(tmp_path):
+    """Regression: a stranger who sits still after sitting down must still be
+    detected. The motion gate never fires here; the observe-heartbeat must
+    classify frames anyway (real-world failure: locked-PC test captured 2.5
+    minutes of camera but never raised an incident)."""
+    agent, pipeline, spy, clock = make_agent(tmp_path, gate=NeverMotion())
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(8):  # 8 steps x 1.5s = 12s of a perfectly still stranger
+        agent.step()
+        clock.t += 1.5
+    assert agent.policy.state is State.INCIDENT
+
+
+def test_heartbeat_does_not_observe_every_frame(tmp_path):
+    """The gate still saves CPU: with no motion, observation runs on the
+    heartbeat cadence, not on every single frame."""
+    calls = []
+
+    class CountingPipeline:
+        def embeddings(self, frame):
+            calls.append(clock.t)
+            return [OWNER]
+
+    agent, pipeline, spy, clock = make_agent(tmp_path, gate=NeverMotion())
+    agent._pipeline = CountingPipeline()
+    agent.on_lock()
+    for _ in range(9):  # 13.5s armed
+        agent.step()
+        clock.t += 1.5
+    assert 1 <= len(calls) <= 6  # ~every 3s, not all 9 frames

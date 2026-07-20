@@ -2,7 +2,8 @@ import logging
 import threading
 
 import pystray
-from PIL import Image, ImageDraw
+
+from whosathere.app.trayicon import state_icon
 
 log = logging.getLogger(__name__)
 
@@ -13,17 +14,8 @@ _faces_manager_lock = threading.Lock()
 _faces_manager_open = False
 
 
-def _icon_image(armed: bool, camera_ok: bool = True) -> Image.Image:
-    img = Image.new("RGB", (64, 64), (30, 30, 30))
-    d = ImageDraw.Draw(img)
-    if not camera_ok:
-        color = (230, 180, 40)
-    elif armed:
-        color = (220, 60, 60)
-    else:
-        color = (90, 200, 90)
-    d.ellipse((12, 12, 52, 52), fill=color)
-    return img
+def _icon_image(armed: bool, camera_ok: bool = True):
+    return state_icon(armed=armed, camera_ok=camera_ok)
 
 
 class Tray:
@@ -114,6 +106,13 @@ class Tray:
 
     def refresh(self, armed: bool, camera_ok: bool = True):
         self._icon.icon = _icon_image(armed, camera_ok)
+        if not camera_ok:
+            title = "WhoSatHere — camera lỗi / camera unavailable"
+        elif armed:
+            title = "WhoSatHere — ĐANG CANH (REC) / armed"
+        else:
+            title = "WhoSatHere — đang nghỉ / disarmed"
+        self._icon.title = title
 
     def run_detached(self):
         threading.Thread(target=self._icon.run, daemon=True, name="tray").start()

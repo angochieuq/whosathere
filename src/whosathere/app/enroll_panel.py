@@ -30,7 +30,14 @@ from whosathere.app.setup_wizard import SHOTS, EnrollCollector
 
 log = logging.getLogger(__name__)
 
-CAMERA_ERROR_AFTER_S = 6.0  # no frame for this long -> show the error/help UI
+# No frame for this long -> show the error/help UI. Generous on purpose: a
+# cold MSMF open (first run after boot, or another app just released the
+# camera) routinely takes 10-20s, and showing the scary error too early made
+# users think the camera was broken when it was still warming up.
+CAMERA_ERROR_AFTER_S = 20.0
+# Accept at most one enrollment sample per this interval, so the 8-shot scan
+# spans several seconds of video (pose variety) instead of one burst.
+SHOT_INTERVAL_S = 0.5
 # Kept compact (rather than e.g. 360x270) so the preview + name row + progress
 # label + start-scan button all comfortably fit above the wizard's fixed
 # bottom nav bar even at the window's minimum size (560x560).
@@ -303,10 +310,15 @@ class EnrollPanel(ttk.Frame):
         if self._pipeline is None or self._scanning:
             return
         self._scanning = True
-        self._collector = EnrollCollector(self._pipeline, shots=self._shots)
+        self._collector = EnrollCollector(
+            self._pipeline, shots=self._shots, min_interval_s=SHOT_INTERVAL_S
+        )
         self._start_button.state(["disabled"])
         self._start_button.configure(text="Đang quét… / Scanning…")
-        self._progress_var.set(f"0/{self._shots}…")
+        self._progress_var.set(
+            f"0/{self._shots} — nhìn camera, xoay nhẹ đầu / look at the camera, "
+            "turn your head slightly"
+        )
         threading.Thread(target=self._scan_loop, daemon=True).start()
 
     def _scan_loop(self):
@@ -334,8 +346,23 @@ class EnrollPanel(ttk.Frame):
     def _on_scan_done(self, name: str, n: int):
         if n >= self._shots:
             self._done = True
-            self._progress_var.set(f"{n}/{self._shots} — đã lưu / saved")
+            store_path = getattr(self._store, "path", None)
+            self._progress_var.set(
+                f"{n}/{self._shots} — đã lưu / saved"
+                + (f"\n{store_path}" if store_path else "")
+            )
             self._start_button.configure(text="Đã hoàn tất / Done")
+            from tkinter import messagebox
+
+            messagebox.showinfo(
+                "WhoSatHere",
+                f"Đã lưu {n} mẫu khuôn mặt cho '{name}'.\n"
+                "(Dữ liệu là vector đặc trưng, không phải ảnh — lưu tại "
+                f"{store_path or 'thư mục dữ liệu của app'}.)\n\n"
+                f"Saved {n} face samples for '{name}'.\n"
+                "(Stored as embeddings, not photos.)",
+                parent=self.root,
+            )
             if self._on_saved:
                 self._on_saved(name, n)
         else:

@@ -203,9 +203,20 @@ là một trong hai nguyên nhân sau:
 
 `whosathere enroll` cũng in ra gợi ý tương tự nếu không chụp được mẫu nào.
 
-**Icon trên tray màu vàng.** Nghĩa là camera hiện không khả dụng (cùng hai
-nguyên nhân ở trên) — WhoSatHere tự động thử lại theo backoff, icon sẽ trở
-về đỏ/xanh ngay khi camera hoạt động lại.
+**Ý nghĩa icon trên tray.** Icon luôn là logo WhoSatHere kèm chấm trạng
+thái: **đỏ (REC)** = đang canh, **xanh lá** = đang nghỉ (không theo dõi),
+**vàng** = camera hiện không khả dụng (cùng hai nguyên nhân ở trên) —
+WhoSatHere tự thử lại theo backoff, chấm sẽ trở về đỏ/xanh ngay khi camera
+hoạt động lại. Rê chuột lên icon sẽ hiện trạng thái bằng chữ.
+
+**Đèn webcam không sáng — app có chạy không?** Theo thiết kế, camera chỉ mở
+(đèn sáng) khi **đang canh**: sau khi khoá màn hình, hoặc bấm *Arm now* trên
+tray. Khi đang nghỉ camera được nhả hoàn toàn, đèn tắt — đó là cam kết riêng
+tư, không phải lỗi. Muốn biết trạng thái, nhìn chấm màu trên tray.
+
+**Chẩn đoán sự cố.** App ghi log tại
+`%LOCALAPPDATA%\WhoSatHere\logs\whosathere.log` (chuyển trạng thái, kết quả
+nhận diện, lỗi camera/notifier) — đính kèm file này khi báo lỗi.
 
 ## Lộ trình
 

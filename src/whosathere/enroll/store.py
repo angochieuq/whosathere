@@ -12,6 +12,10 @@ class OwnerStore:
     def __init__(self, path: Path):
         self._path = path
 
+    @property
+    def path(self) -> Path:
+        return self._path
+
     def _read(self) -> dict[str, np.ndarray]:
         if not self._path.exists():
             return {}

@@ -205,10 +205,21 @@ almost always one of two things:
 
 `whosathere enroll` prints the same hint if it captures 0 face samples.
 
-**The tray icon is yellow.** That means the camera is currently
-unavailable (same two causes as above) — WhoSatHere keeps retrying with
-backoff and the icon returns to red/green automatically once the camera is
-reachable again.
+**What the tray icon means.** The tray always shows the WhoSatHere logo
+with a status dot: **red (REC)** = armed and watching, **green** = disarmed
+(not watching), **yellow** = camera currently unavailable — WhoSatHere keeps
+retrying with backoff and the dot returns to red/green automatically once
+the camera is reachable again. Hovering the icon shows the state as text.
+
+**The webcam LED is off — is it working?** By design the camera is only
+open (LED on) while **armed**: after the screen locks, or after *Arm now*
+from the tray. While disarmed the camera is fully released and the LED is
+off — that's the privacy guarantee, not a bug. Check the tray dot instead.
+
+**Diagnosing problems.** The app writes a log to
+`%LOCALAPPDATA%\WhoSatHere\logs\whosathere.log` (state changes, face
+observations, camera and notifier errors) — attach it when reporting an
+issue.
 
 ## Roadmap
 
