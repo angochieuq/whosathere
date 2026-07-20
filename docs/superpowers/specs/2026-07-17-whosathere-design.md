@@ -97,7 +97,7 @@ ARMED --(session unlock)--> GRACE  # chưa biết ai unlock
 GRACE --(mặt khớp chủ trong 60s)--> DISARMED
 GRACE --(mặt lạ hoặc không thấy chủ sau 60s)--> INCIDENT (kèm screenshot mode)
 INCIDENT --(session unlock)--> INCIDENT (nâng cấp full mode)
-INCIDENT --(chủ xuất hiện + xác nhận trên tray)--> DISARMED
+INCIDENT --(thấy mặt chủ 2 lần liên tiếp, hoặc Disarm trên tray)--> DISARMED
 ```
 
 Mặc định: `N = 3` frame mặt lạ trong `T = 10s` mới nổ incident (chống false positive người đi ngang). Người đi ngang phía sau không nhìn vào máy thường không đủ 3 frame có mặt hướng camera.

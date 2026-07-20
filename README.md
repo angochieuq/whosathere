@@ -33,7 +33,7 @@ ARMED --(face matches owner)--> stays ARMED, does nothing (silent)
 ARMED --(session unlock)--> GRACE   # don't yet know who unlocked it
 GRACE --(owner's face matches within grace_period_s)--> DISARMED
 GRACE --(stranger, or no owner face seen before timeout)--> INCIDENT (screenshot mode)
-INCIDENT --(owner appears + confirms from the tray)--> DISARMED
+INCIDENT --(owner's face seen 2x in a row, or Disarm from the tray)--> DISARMED
 ```
 
 By default it takes `suspect_frames = 3` frames of an unmatched face within `suspect_window_s = 10` seconds to trigger an incident — enough to ignore someone briefly walking past behind you, but fast enough to catch someone who sits down and looks at the screen.

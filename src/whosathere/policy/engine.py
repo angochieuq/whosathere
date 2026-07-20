@@ -37,6 +37,10 @@ class PolicyEngine:
         self._state = State.DISARMED
         self._stranger_times: deque[float] = deque()
         self._grace_started = 0.0
+        # Consecutive OWNER observations while in INCIDENT. Two in a row end
+        # the incident and disarm: the owner is back, stop photographing them.
+        # (One alone could be a matcher blip on the intruder's face.)
+        self._owner_streak = 0
 
     @property
     def state(self) -> State:
@@ -91,6 +95,14 @@ class PolicyEngine:
             elif obs is Observation.STRANGER:
                 self._enter(State.INCIDENT)
                 return [Action.START_INCIDENT_FULL]
+        elif self._state is State.INCIDENT:
+            if obs is Observation.OWNER:
+                self._owner_streak += 1
+                if self._owner_streak >= 2:
+                    self._enter(State.DISARMED)
+                    return [Action.STOP_INCIDENT]
+            elif obs is Observation.STRANGER:
+                self._owner_streak = 0
         return []
 
     def tick(self) -> list[Action]:
@@ -109,3 +121,4 @@ class PolicyEngine:
             log.info("state: %s -> %s", self._state.name, state.name)
         self._state = state
         self._stranger_times.clear()
+        self._owner_streak = 0

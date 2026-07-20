@@ -272,6 +272,7 @@ def _cmd_run_locked(log: logging.Logger) -> int:
             )
             return
         agent.set_matcher(FaceMatcher(new_owners, cfg.match_threshold))
+        log.info("faces reloaded: matcher now has %d embeddings", len(new_owners))
 
     tray = Tray(agent, incidents_dir, on_quit=quit_, reload_faces=reload_faces)
     tray.run_detached()

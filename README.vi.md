@@ -33,7 +33,7 @@ ARMED --(mặt khớp chủ)--> giữ nguyên ARMED, im lặng, không làm gì
 ARMED --(mở khóa phiên)--> GRACE   # chưa biết ai vừa mở khóa
 GRACE --(mặt chủ khớp trong grace_period_s)--> DISARMED
 GRACE --(người lạ, hoặc không thấy mặt chủ trước khi hết hạn)--> INCIDENT (chế độ screenshot)
-INCIDENT --(chủ xuất hiện + xác nhận trên tray)--> DISARMED
+INCIDENT --(thấy mặt chủ 2 lần liên tiếp, hoặc bấm Disarm trên tray)--> DISARMED
 ```
 
 Mặc định, cần `suspect_frames = 3` frame mặt không khớp trong vòng `suspect_window_s = 10` giây mới kích hoạt incident — đủ để bỏ qua người đi ngang phía sau bạn trong chốc lát, nhưng vẫn đủ nhanh để bắt được người ngồi xuống và nhìn vào màn hình.

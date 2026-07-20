@@ -166,3 +166,38 @@ def test_lock_during_grace_returns_to_armed_and_defuses_grace_timer():
     clock.t += 61
     assert eng.tick() == []
     assert eng.state is State.ARMED
+
+
+def test_owner_seen_during_incident_ends_it():
+    """Regression: the owner sat back down during an incident and the app
+    kept snapping photos of them for minutes. Two consecutive OWNER
+    observations must close the incident and disarm."""
+    cfg = Config()
+    clock = FakeClock()
+    p = PolicyEngine(cfg, clock=clock)
+    p.on_manual_arm()
+    for _ in range(cfg.suspect_frames):
+        p.on_observation(Observation.STRANGER)
+    assert p.state is State.INCIDENT
+
+    assert p.on_observation(Observation.OWNER) == []      # 1st owner frame: not yet
+    assert p.state is State.INCIDENT
+    actions = p.on_observation(Observation.OWNER)          # 2nd consecutive: close
+    assert Action.STOP_INCIDENT in actions
+    assert p.state is State.DISARMED
+
+
+def test_stranger_resets_owner_streak_during_incident():
+    cfg = Config()
+    p = PolicyEngine(cfg, clock=FakeClock())
+    p.on_manual_arm()
+    for _ in range(cfg.suspect_frames):
+        p.on_observation(Observation.STRANGER)
+    assert p.state is State.INCIDENT
+
+    p.on_observation(Observation.OWNER)
+    p.on_observation(Observation.STRANGER)  # matcher blip or the intruder again
+    p.on_observation(Observation.OWNER)     # streak restarted: still only 1
+    assert p.state is State.INCIDENT
+    p.on_observation(Observation.OWNER)
+    assert p.state is State.DISARMED

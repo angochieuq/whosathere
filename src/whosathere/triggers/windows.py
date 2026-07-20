@@ -54,7 +54,7 @@ class WindowsSessionTrigger:
                 if msg == win32con.WM_DESTROY:
                     if notification_registered:
                         try:
-                            win32ts.WTSUnregisterSessionNotification(hwnd)
+                            win32ts.WTSUnRegisterSessionNotification(hwnd)
                         except Exception:
                             logger.exception(
                                 "Failed to unregister WTS session notification"
@@ -119,7 +119,7 @@ class WindowsSessionTrigger:
                 if notification_registered and hwnd is not None:
                     try:
                         if win32gui.IsWindow(hwnd):
-                            win32ts.WTSUnregisterSessionNotification(hwnd)
+                            win32ts.WTSUnRegisterSessionNotification(hwnd)
                     except Exception:
                         logger.exception(
                             "Failed to unregister WTS session notification (fallback)"
