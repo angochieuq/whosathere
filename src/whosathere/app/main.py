@@ -288,6 +288,35 @@ def cmd_setup() -> int:
     return 0 if ok else 1
 
 
+def cmd_uninstall(*, yes: bool, delete_data: bool) -> int:
+    from whosathere.app.uninstall import uninstall_cleanup
+
+    if not yes:
+        ans = input(
+            "Go cai dat WhoSatHere? (xoa autostart + token da luu) [y/N] "
+            "/ Uninstall WhoSatHere? [y/N] "
+        )
+        if ans.strip().lower() not in ("y", "yes"):
+            print("cancelled / da huy")
+            return 0
+        ans = input(
+            "Xoa luon du lieu (khuon mat, config, incidents)? [y/N] "
+            "/ Also delete data? [y/N] "
+        )
+        delete_data = ans.strip().lower() in ("y", "yes")
+
+    for line in uninstall_cleanup(delete_data=delete_data):
+        print(line)
+    if getattr(sys, "frozen", False):
+        print(
+            "done - now delete the program folder (Uninstall.bat does this for you) / "
+            "xong - gio xoa thu muc chuong trinh (Uninstall.bat tu lam buoc nay)"
+        )
+    else:
+        print("done - now run: pip uninstall whosathere")
+    return 0
+
+
 def cmd_autostart(action: str) -> int:
     from whosathere.app.autostart import disable_autostart, enable_autostart
 
@@ -316,6 +345,13 @@ def main() -> int:
     sub.add_parser("setup")
     a = sub.add_parser("autostart")
     a.add_argument("action", choices=["on", "off"])
+    u = sub.add_parser("uninstall")
+    u.add_argument("--yes", action="store_true", help="no prompts / khong hoi lai")
+    u.add_argument(
+        "--delete-data",
+        action="store_true",
+        help="also delete faces/config/incidents / xoa luon du lieu",
+    )
     f = sub.add_parser("faces")
     faces_sub = f.add_subparsers(dest="faces_action", required=True)
     faces_sub.add_parser("list")
@@ -340,6 +376,8 @@ def main() -> int:
         return cmd_setup()
     if args.cmd == "autostart":
         return cmd_autostart(args.action)
+    if args.cmd == "uninstall":
+        return cmd_uninstall(yes=args.yes, delete_data=args.delete_data)
     if args.cmd == "faces":
         if args.faces_action == "remove":
             return cmd_faces("remove", args.name)

@@ -53,6 +53,11 @@ pip install whosathere
 
 Requires Windows and Python 3.11+. A packaged one-click installer (Inno Setup) is on the [roadmap](#roadmap) — for now, `pip install` is the supported path, and a PyInstaller onedir build (see `packaging/whosathere.spec`) can be produced from source for a no-Python-required distributable.
 
+### Uninstall
+
+- **Packaged build:** double-click **`Uninstall.bat`** in the program folder (next to `whosathere.exe`). It stops the app, removes the start-with-Windows entry, deletes the stored Telegram/Zalo tokens and email password from Windows Credential Manager, optionally deletes your data (enrolled faces, config, captured incidents — it asks first), removes the desktop shortcut, and finally deletes the program folder itself.
+- **pip install:** run `whosathere uninstall` (same cleanup, interactive prompts; add `--yes` and optionally `--delete-data` for non-interactive use), then `pip uninstall whosathere`.
+
 ## Quick start
 
 **Option 1 (recommended): double-click `whosathere.exe`.** If no face has been

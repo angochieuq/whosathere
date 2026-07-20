@@ -53,6 +53,11 @@ pip install whosathere
 
 Yêu cầu Windows và Python 3.11+. Bộ cài đặt one-click đóng gói sẵn (Inno Setup) nằm trong [lộ trình](#lộ-trình) — hiện tại `pip install` là cách được hỗ trợ chính thức; ngoài ra bạn có thể build bản PyInstaller onedir từ mã nguồn (xem `packaging/whosathere.spec`) để có bản phân phối không cần cài Python.
 
+### Gỡ cài đặt
+
+- **Bản đóng gói (exe):** double-click **`Uninstall.bat`** trong thư mục chương trình (cạnh `whosathere.exe`). Nó sẽ tắt app, gỡ mục khởi động cùng Windows, xoá token Telegram/Zalo và mật khẩu email khỏi Windows Credential Manager, hỏi bạn có muốn xoá luôn dữ liệu không (khuôn mặt đã đăng ký, config, bằng chứng đã chụp), xoá shortcut ngoài Desktop, và cuối cùng tự xoá cả thư mục chương trình.
+- **Bản pip:** chạy `whosathere uninstall` (dọn dẹp y hệt, có hỏi từng bước; thêm `--yes` và `--delete-data` nếu muốn chạy không cần hỏi), sau đó `pip uninstall whosathere`.
+
 ## Bắt đầu nhanh
 
 **Cách 1 (khuyên dùng): double-click `whosathere.exe`.** Nếu chưa đăng ký

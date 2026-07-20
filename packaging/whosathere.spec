@@ -54,3 +54,14 @@ coll = COLLECT(
     a.datas,
     name="whosathere",
 )
+
+# Ship the uninstaller at the root of the onedir output, next to the exes.
+# COLLECT datas would bury it under _internal/, so copy it in directly —
+# a .spec file is plain Python and SPECPATH/DISTPATH are provided globals.
+import shutil
+from pathlib import Path
+
+shutil.copy(
+    Path(SPECPATH) / "uninstall.bat",
+    Path(DISTPATH) / "whosathere" / "Uninstall.bat",
+)
