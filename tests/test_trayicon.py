@@ -29,3 +29,11 @@ def test_icon_is_logo_not_plain_circle():
     img = state_icon(armed=False, camera_ok=True).convert("RGB")
     r, g, b = img.getpixel((32, 8))  # top-center: logo background area
     assert b > r  # navy background, not the old gray (30,30,30)
+
+
+def test_state_icon_is_cached():
+    """Redrawing the logo every 1.5s refresh tick caused tray jank; the same
+    state must return the identical cached image object."""
+    a = state_icon(armed=True, camera_ok=True)
+    b = state_icon(armed=True, camera_ok=True)
+    assert a is b

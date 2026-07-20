@@ -11,6 +11,8 @@ glance:
   camera issue -> yellow dot (regardless of armed state)
 """
 
+from functools import lru_cache
+
 from PIL import Image, ImageDraw
 
 SIZE = 256  # draw at high res, downscale to the tray's 64px for clean edges
@@ -66,8 +68,11 @@ def draw_logo(size: int = SIZE) -> Image.Image:
     return img
 
 
+@lru_cache(maxsize=8)
 def state_icon(*, armed: bool, camera_ok: bool = True) -> Image.Image:
-    """Logo + status badge, sized for the system tray."""
+    """Logo + status badge, sized for the system tray. Cached: there are only
+    a handful of states and redrawing the 256px logo every 1.5s refresh tick
+    was wasted work."""
     img = draw_logo(SIZE)
     d = ImageDraw.Draw(img)
 

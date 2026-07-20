@@ -29,8 +29,11 @@ class Tray:
             _icon_image(False),
             "WhoSatHere",
             menu=pystray.Menu(
-                pystray.MenuItem("Arm now / Bật canh", lambda: self._agent.arm()),
-                pystray.MenuItem("Disarm / Tắt canh", lambda: self._agent.disarm()),
+                pystray.MenuItem("Arm now / Bật canh", self._arm),
+                pystray.MenuItem(
+                    "Arm & lock / Bật canh + khoá máy", self._arm_and_lock
+                ),
+                pystray.MenuItem("Disarm / Tắt canh", self._disarm),
                 pystray.MenuItem("Open incidents / Mở log", self._open_incidents),
                 pystray.MenuItem("Manage faces / Quản lý khuôn mặt", self._manage_faces),
                 pystray.MenuItem(
@@ -41,6 +44,30 @@ class Tray:
                 pystray.MenuItem("Quit / Thoát", self._quit),
             ),
         )
+
+    def _arm(self):
+        self._agent.arm()
+        # Update the icon immediately -- waiting for the next 1.5s agent tick
+        # made the click feel laggy.
+        self.refresh(True, self._agent.camera_ok)
+
+    def _disarm(self):
+        self._agent.disarm()
+        self.refresh(False, self._agent.camera_ok)
+
+    def _arm_and_lock(self):
+        """Arm, then lock the workstation (same as arming and pressing Win+L).
+        Note Win+L alone is enough when arm_on_lock is on -- this item is for
+        one-click convenience."""
+        self._arm()
+        try:
+            import ctypes
+            import sys
+
+            if sys.platform == "win32":
+                ctypes.windll.user32.LockWorkStation()
+        except Exception:
+            log.exception("failed to lock workstation")
 
     def _open_incidents(self):
         import os
@@ -105,6 +132,12 @@ class Tray:
         self._on_quit()
 
     def refresh(self, armed: bool, camera_ok: bool = True):
+        # Skip the shell round-trip entirely when nothing changed; reassigning
+        # the icon every 1.5s tick caused visible tray jank.
+        state = (armed, camera_ok)
+        if getattr(self, "_last_state", None) == state:
+            return
+        self._last_state = state
         self._icon.icon = _icon_image(armed, camera_ok)
         if not camera_ok:
             title = "WhoSatHere — camera lỗi / camera unavailable"
