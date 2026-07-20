@@ -16,6 +16,24 @@ from whosathere.notify.zalo import ZaloNotifier, set_zalo_token
 
 SHOTS = 8
 
+# Fingerprint-style guided enrollment: one instruction per shot, so the 8
+# samples cover genuinely different poses instead of 8 copies of one face.
+POSES = [
+    "Nhìn thẳng vào camera / Look straight at the camera",
+    "Xoay mặt sang TRÁI một chút / Turn your face slightly LEFT",
+    "Xoay mặt sang PHẢI một chút / Turn your face slightly RIGHT",
+    "Ngẩng đầu lên nhẹ / Tilt your head UP slightly",
+    "Cúi đầu xuống nhẹ / Tilt your head DOWN slightly",
+    "Ngồi GẦN màn hình hơn / Move a bit CLOSER",
+    "Ngồi LÙI ra xa hơn / Sit back a bit FARTHER",
+    "Nhìn thẳng lần cuối / Look straight one last time",
+]
+
+
+def pose_for(shot_index: int) -> str:
+    """Instruction for the shot about to be captured (clamped to the last)."""
+    return POSES[min(shot_index, len(POSES) - 1)]
+
 
 def _open_url(url: str) -> None:
     """Open `url` in the user's default browser. Never raises -- a failed

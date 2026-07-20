@@ -372,3 +372,19 @@ def test_collector_default_has_no_pacing():
     frame = np.zeros((4, 4, 3), np.uint8)
     assert c.feed(frame) == 1
     assert c.feed(frame) == 2
+
+
+def test_pose_for_gives_bilingual_instruction_per_shot():
+    from whosathere.app.setup_wizard import POSES, pose_for
+
+    assert len(POSES) >= 8
+    seen = {pose_for(i) for i in range(8)}
+    assert len(seen) == 8  # each of the 8 shots gets a distinct instruction
+    for i in range(8):
+        assert "/" in pose_for(i)  # vietnamese / english
+
+
+def test_pose_for_clamps_past_the_end():
+    from whosathere.app.setup_wizard import POSES, pose_for
+
+    assert pose_for(999) == POSES[-1]

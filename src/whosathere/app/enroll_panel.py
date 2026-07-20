@@ -26,7 +26,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from whosathere.app.setup_wizard import SHOTS, EnrollCollector
+from whosathere.app.setup_wizard import SHOTS, EnrollCollector, pose_for
 
 log = logging.getLogger(__name__)
 
@@ -35,9 +35,10 @@ log = logging.getLogger(__name__)
 # camera) routinely takes 10-20s, and showing the scary error too early made
 # users think the camera was broken when it was still warming up.
 CAMERA_ERROR_AFTER_S = 20.0
-# Accept at most one enrollment sample per this interval, so the 8-shot scan
-# spans several seconds of video (pose variety) instead of one burst.
-SHOT_INTERVAL_S = 0.5
+# Accept at most one enrollment sample per this interval. Long enough that
+# the user can actually follow the per-shot pose instruction (fingerprint-
+# enrollment style) before the next sample is taken.
+SHOT_INTERVAL_S = 1.2
 # Kept compact (rather than e.g. 360x270) so the preview + name row + progress
 # label + start-scan button all comfortably fit above the wizard's fixed
 # bottom nav bar even at the window's minimum size (560x560).
@@ -315,21 +316,21 @@ class EnrollPanel(ttk.Frame):
         )
         self._start_button.state(["disabled"])
         self._start_button.configure(text="Đang quét… / Scanning…")
-        self._progress_var.set(
-            f"0/{self._shots} — nhìn camera, xoay nhẹ đầu / look at the camera, "
-            "turn your head slightly"
-        )
+        self._progress_var.set(f"Tấm 1/{self._shots}: {pose_for(0)}")
         threading.Thread(target=self._scan_loop, daemon=True).start()
 
     def _scan_loop(self):
         last_seen = None
         collector = self._collector
+        prev_count = 0
         while self._scanning and not collector.done:
             frame = self._latest_frame
             if frame is not None and frame is not last_seen:
                 last_seen = frame
                 n = collector.feed(frame)
-                self.root.after(0, lambda n=n: self._progress_var.set(f"{n}/{self._shots}…"))
+                if n != prev_count:
+                    prev_count = n
+                    self.root.after(0, lambda n=n: self._on_shot_captured(n))
             else:
                 time.sleep(0.03)  # wait for a fresh frame without burning a core
         if not self._scanning:
@@ -342,6 +343,22 @@ class EnrollPanel(ttk.Frame):
             n = 0
         self._scanning = False
         self.root.after(0, lambda: self._on_scan_done(name, n))
+
+    def _on_shot_captured(self, n: int):
+        """One sample just got accepted: beep, flash the preview border green,
+        and show the pose instruction for the NEXT shot (fingerprint style)."""
+        try:
+            self.root.bell()
+        except Exception:
+            pass
+        self._preview_label.configure(background="#2ecc71")
+        self.root.after(
+            180, lambda: self._preview_label.configure(background="#222222")
+        )
+        if n < self._shots:
+            self._progress_var.set(f"Tấm {n + 1}/{self._shots}: {pose_for(n)}")
+        else:
+            self._progress_var.set(f"{n}/{self._shots} — đang lưu… / saving…")
 
     def _on_scan_done(self, name: str, n: int):
         if n >= self._shots:
