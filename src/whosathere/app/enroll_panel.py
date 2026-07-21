@@ -30,11 +30,17 @@ from whosathere.app.setup_wizard import SHOTS, EnrollCollector, pose_for
 
 log = logging.getLogger(__name__)
 
-# No frame for this long -> show the error/help UI. Generous on purpose: a
-# cold MSMF open (first run after boot, or another app just released the
-# camera) routinely takes 10-20s, and showing the scary error too early made
-# users think the camera was broken when it was still warming up.
-CAMERA_ERROR_AFTER_S = 20.0
+# No frame for this long -> show the error/help UI.
+#
+# This used to be 20.0, chosen against an estimate that a cold MSMF open takes
+# "10-20s". Measured, MSMF actually takes ~23.3s on the dev machine -- i.e. the
+# timeout was shorter than a *successful* open, so the scary "could not open
+# the camera" help fired every single time before the preview appeared.
+#
+# Camera now prefers DSHOW (~0.3s to open), so the normal path shows the
+# preview almost immediately. This stays generous for the MSMF fallback path:
+# it must exceed a full slow open, or we're back to crying wolf.
+CAMERA_ERROR_AFTER_S = 30.0
 # Accept at most one enrollment sample per this interval. Long enough that
 # the user can actually follow the per-shot pose instruction (fingerprint-
 # enrollment style) before the next sample is taken.
