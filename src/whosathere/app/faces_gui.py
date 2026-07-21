@@ -68,8 +68,20 @@ def run_faces_manager(on_change=None) -> bool:
                 font=("Segoe UI", 11, "bold"),
             ).pack(anchor="w", pady=(0, 8))
 
-            # Button bar packed BEFORE the listbox so it reserves its height at
-            # the bottom first; packed after, a shrunken window clips it away.
+            # Two rows, and both packed BEFORE the listbox so they reserve
+            # their height at the bottom first (packed after, a shrunken window
+            # clips them away entirely).
+            #
+            # Close sits on its own row rather than side="right" on the action
+            # row: all four bilingual labels in one row came to ~448px against
+            # 448px of usable width, i.e. flush to the pixel, and the slightest
+            # font or theme difference cut "Đóng / Close" off the right edge.
+            # Horizontal overflow is unrecoverable -- the vertical scrolling
+            # elsewhere in this window cannot reach it.
+            close_row = ttk.Frame(f)
+            close_row.pack(side="bottom", fill="x", pady=(8, 0))
+            ttk.Button(close_row, text="Đóng / Close", command=self._on_close).pack(side="right")
+
             btns = ttk.Frame(f)
             btns.pack(side="bottom", fill="x", pady=(8, 0))
 
@@ -85,7 +97,6 @@ def run_faces_manager(on_change=None) -> bool:
             ttk.Button(btns, text="Xóa / Remove", command=self._remove).pack(
                 side="left", padx=(8, 0)
             )
-            ttk.Button(btns, text="Đóng / Close", command=self._on_close).pack(side="right")
 
         def _refresh_list(self):
             self._names = self._store.names()
