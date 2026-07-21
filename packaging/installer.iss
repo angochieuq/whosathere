@@ -15,7 +15,7 @@
 ; copies must be removed through Windows so the Add/Remove entry goes away too.
 
 #define MyAppName "WhoSatHere"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "1.0"
 #define MyAppPublisher "WhoSatHere contributors"
 #define MyAppURL "https://github.com/angochieuq/whosathere"
 #define MyAppExeName "whosathere.exe"
@@ -24,6 +24,14 @@
 AppId={{BB206174-4634-4AB7-AE53-5257A09A279C}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+; Display name for the Setup wizard captions and the "Apps & features" /
+; "Add or remove programs" entry. A bare product name plus a separate version
+; column reads as neither Vietnamese nor English; "WhoSatHere 1.0" is the same
+; string in both. AppName (not this) is what {#MyAppName} keeps driving for
+; the install folder, shortcuts and the mutex, so none of those grow a version
+; number that would have to change on every release.
+AppVerName={#MyAppName} {#MyAppVersion}
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
