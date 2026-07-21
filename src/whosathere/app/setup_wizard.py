@@ -257,68 +257,10 @@ def run_setup_wizard() -> bool:
     import tkinter as tk
     from tkinter import ttk
 
+    from whosathere.app.guikit import ScrollFrame, enable_dpi_awareness, prepare_root
     from whosathere.config import app_data_dir
 
     log = logging.getLogger(__name__)
-
-    class _ScrollFrame(ttk.Frame):
-        """Vertically scrollable container: a Canvas + inner Frame (`.body`)
-        + a Scrollbar that only shows up when the content doesn't fit.
-
-        Callers pack/grid their content into `.body`, not into this frame
-        directly. Used to wrap each wizard page's content area so tall
-        content (long tab contents, the enroll preview + progress + button)
-        stays reachable even when the window is small -- the mouse wheel
-        scrolls while the pointer is over the page, and the fixed bottom nav
-        bar (Back/Next/Finish, Save/Send-test) lives outside this frame so
-        it's never pushed off-screen or clipped.
-        """
-
-        def __init__(self, parent):
-            super().__init__(parent)
-            self._canvas = tk.Canvas(self, highlightthickness=0, borderwidth=0)
-            self._vsb = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
-            self.body = ttk.Frame(self._canvas)
-
-            self._canvas.configure(yscrollcommand=self._vsb.set)
-            self._canvas.pack(side="left", fill="both", expand=True)
-            # the scrollbar itself is packed/unpacked lazily in
-            # _update_scrollbar() -- only shown when content overflows.
-
-            self._window = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
-
-            self.body.bind("<Configure>", self._on_body_configure)
-            self._canvas.bind("<Configure>", self._on_canvas_configure)
-            self._canvas.bind("<Enter>", self._bind_wheel)
-            self._canvas.bind("<Leave>", self._unbind_wheel)
-
-        def _on_body_configure(self, _event=None):
-            self._canvas.configure(scrollregion=self._canvas.bbox("all"))
-            self._update_scrollbar()
-
-        def _on_canvas_configure(self, event):
-            self._canvas.itemconfigure(self._window, width=event.width)
-            self._update_scrollbar()
-
-        def _update_scrollbar(self):
-            bbox = self._canvas.bbox("all")
-            needed = (bbox[3] - bbox[1]) if bbox else 0
-            visible = self._canvas.winfo_height()
-            if needed > visible:
-                if not self._vsb.winfo_ismapped():
-                    self._vsb.pack(side="right", fill="y")
-            else:
-                if self._vsb.winfo_ismapped():
-                    self._vsb.pack_forget()
-
-        def _bind_wheel(self, _event=None):
-            self._canvas.bind_all("<MouseWheel>", self._on_mousewheel)
-
-        def _unbind_wheel(self, _event=None):
-            self._canvas.unbind_all("<MouseWheel>")
-
-        def _on_mousewheel(self, event):
-            self._canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
 
     class _WizardApp:
         def __init__(self, root: tk.Tk):
@@ -327,6 +269,7 @@ def run_setup_wizard() -> bool:
 
             self._page = 1
             self._pages: dict[int, ttk.Frame] = {}
+            self._scrolls: dict[int, ScrollFrame] = {}
 
             # page 2 (enroll) state -- lives in the shared EnrollPanel widget,
             # built in _build_page2()
@@ -334,9 +277,17 @@ def run_setup_wizard() -> bool:
 
             # page 3 (telegram) state -- nothing persistent needed
 
-            root.title("WhoSatHere — Thiết lập lần đầu / First-time setup")
-            root.geometry("620x640")
-            root.minsize(560, 560)
+            # Geometry is given in 96-DPI pixels; prepare_root scales it (and
+            # the fonts) to the real display, which is what keeps the bottom
+            # nav bar on-screen at 125%/150% Windows scaling.
+            self._scale = prepare_root(
+                root,
+                "WhoSatHere — Thiết lập lần đầu / First-time setup",
+                620,
+                640,
+                560,
+                560,
+            )
             root.protocol("WM_DELETE_WINDOW", self._on_close)
 
             self._container = ttk.Frame(root)
@@ -351,9 +302,13 @@ def run_setup_wizard() -> bool:
         # ---------- helpers ----------
 
         def _bi(self, parent, vi: str, en: str, bold: bool = False, wraplength: int = 500):
+            # wraplength is a pixel value, so it has to grow with the window;
+            # left unscaled it would wrap the text at ~2/3 of the usable width
+            # on a 150% display.
+            wrap = int(wraplength * self._scale)
             frame = ttk.Frame(parent)
             font_vi = ("Segoe UI", 11, "bold" if bold else "normal")
-            ttk.Label(frame, text=vi, font=font_vi, wraplength=wraplength, justify="left").pack(
+            ttk.Label(frame, text=vi, font=font_vi, wraplength=wrap, justify="left").pack(
                 anchor="w"
             )
             ttk.Label(
@@ -361,7 +316,7 @@ def run_setup_wizard() -> bool:
                 text=en,
                 font=("Segoe UI", 8),
                 foreground="#888888",
-                wraplength=wraplength,
+                wraplength=wrap,
                 justify="left",
             ).pack(anchor="w")
             return frame
@@ -373,6 +328,9 @@ def run_setup_wizard() -> bool:
                 frame.pack_forget()
             self._page = n
             self._pages[n].pack(fill="both", expand=True, padx=16, pady=16)
+            scroll = self._scrolls.get(n)
+            if scroll is not None:
+                scroll.reset_scroll()
             if n == 2:
                 self._enroll_panel.enter()
 
@@ -392,7 +350,8 @@ def run_setup_wizard() -> bool:
                 side="right"
             )
 
-            scroll = _ScrollFrame(f)
+            scroll = ScrollFrame(f)
+            self._scrolls[1] = scroll
             scroll.pack(fill="both", expand=True)
             c = scroll.body
 
@@ -446,7 +405,8 @@ def run_setup_wizard() -> bool:
             self._next2_button.pack(side="right")
             self._next2_button.state(["disabled"])
 
-            scroll = _ScrollFrame(f)
+            scroll = ScrollFrame(f)
+            self._scrolls[2] = scroll
             scroll.pack(fill="both", expand=True)
             c = scroll.body
 
@@ -481,11 +441,17 @@ def run_setup_wizard() -> bool:
             ttk.Button(nav, text="Quay lại / Back", command=lambda: self._show_page(2)).pack(
                 side="left"
             )
+            # Plain "Next", not "Skip": the page header already says alerts are
+            # optional, and Save no longer advances the page, so this is the
+            # single forward action whether or not the user configured a
+            # channel. (Save used to jump straight here, which made it
+            # impossible to set up both Telegram and Email without going Back.)
             ttk.Button(
-                nav, text="Bỏ qua / Skip", command=lambda: self._show_page(4)
+                nav, text="Tiếp / Next", command=lambda: self._show_page(4)
             ).pack(side="right")
 
-            scroll = _ScrollFrame(f)
+            scroll = ScrollFrame(f)
+            self._scrolls[3] = scroll
             scroll.pack(fill="both", expand=True)
             c = scroll.body
 
@@ -498,7 +464,7 @@ def run_setup_wizard() -> bool:
 
             # The notebook itself is not scrollable -- it's just sized to its
             # tallest tab's natural content height. It lives inside the page's
-            # _ScrollFrame, so if a tab's content (links + fields + Save/Send
+            # ScrollFrame, so if a tab's content (links + fields + Save/Send
             # test buttons) is taller than the visible window, the whole page
             # scrolls and the buttons stay reachable instead of being clipped.
             notebook = ttk.Notebook(c)
@@ -743,7 +709,7 @@ def run_setup_wizard() -> bool:
                     "Không lưu được — thử lại / Failed to save — try again"
                 )
                 return
-            self._show_page(4)
+            self._telegram_result_var.set("✔ Đã lưu / Saved")
 
         def _send_test_zalo(self):
             token = self._zalo_token_var.get().strip()
@@ -773,7 +739,7 @@ def run_setup_wizard() -> bool:
                     "Không lưu được — thử lại / Failed to save — try again"
                 )
                 return
-            self._show_page(4)
+            self._zalo_result_var.set("✔ Đã lưu / Saved")
 
         def _set_email_advanced_visible(self, visible: bool):
             if visible == self._email_advanced_visible:
@@ -878,7 +844,7 @@ def run_setup_wizard() -> bool:
                     "Không lưu được — thử lại / Failed to save — try again"
                 )
                 return
-            self._show_page(4)
+            self._email_result_var.set("✔ Đã lưu / Saved")
 
         # ---------- page 4: done ----------
 
@@ -895,7 +861,8 @@ def run_setup_wizard() -> bool:
                 nav, text="Hoàn tất & chạy / Finish & run", command=self._finish
             ).pack(side="right")
 
-            scroll = _ScrollFrame(f)
+            scroll = ScrollFrame(f)
+            self._scrolls[4] = scroll
             scroll.pack(fill="both", expand=True)
             c = scroll.body
 
@@ -940,6 +907,7 @@ def run_setup_wizard() -> bool:
             self._enroll_panel.leave()
             self.root.destroy()
 
+    enable_dpi_awareness()  # must precede the first tk.Tk()
     root = tk.Tk()
     app = _WizardApp(root)
     try:

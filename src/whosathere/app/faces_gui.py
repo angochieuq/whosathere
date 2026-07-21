@@ -22,6 +22,7 @@ def run_faces_manager(on_change=None) -> bool:
     import tkinter as tk
     from tkinter import messagebox, simpledialog, ttk
 
+    from whosathere.app.guikit import ScrollFrame, enable_dpi_awareness, prepare_root
     from whosathere.config import app_data_dir
     from whosathere.enroll.store import OwnerStore
 
@@ -34,9 +35,17 @@ def run_faces_manager(on_change=None) -> bool:
             self._active_panel = None
             self._store = OwnerStore(app_data_dir() / "owners.npz")
 
-            root.title("WhoSatHere — Quản lý khuôn mặt / Manage faces")
-            root.geometry("440x440")
-            root.minsize(440, 440)
+            # 96-DPI pixels; prepare_root scales them (and the fonts, and the
+            # window icon) to the real display. Roomier than the old 440x440,
+            # which left no headroom once the camera-error help text appeared.
+            prepare_root(
+                root,
+                "WhoSatHere — Quản lý khuôn mặt / Manage faces",
+                480,
+                520,
+                420,
+                420,
+            )
             root.protocol("WM_DELETE_WINDOW", self._on_close)
 
             self._container = ttk.Frame(root)
@@ -59,11 +68,14 @@ def run_faces_manager(on_change=None) -> bool:
                 font=("Segoe UI", 11, "bold"),
             ).pack(anchor="w", pady=(0, 8))
 
+            # Button bar packed BEFORE the listbox so it reserves its height at
+            # the bottom first; packed after, a shrunken window clips it away.
+            btns = ttk.Frame(f)
+            btns.pack(side="bottom", fill="x", pady=(8, 0))
+
             self._listbox = tk.Listbox(f, height=10)
             self._listbox.pack(fill="both", expand=True)
 
-            btns = ttk.Frame(f)
-            btns.pack(fill="x", pady=(8, 0))
             ttk.Button(btns, text="Thêm khuôn mặt / Add face", command=self._add_face).pack(
                 side="left"
             )
@@ -112,21 +124,32 @@ def run_faces_manager(on_change=None) -> bool:
             for child in self._enroll_frame.winfo_children():
                 child.destroy()
 
+            # Nav bar FIRST. Packed after the panel (as it used to be), pack
+            # hands the panel its full requested height and leaves the nav
+            # zero pixels on a short window -- the Cancel button vanished and
+            # closing the window was the only way out.
+            nav = ttk.Frame(self._enroll_frame)
+            nav.pack(side="bottom", fill="x", pady=(12, 0))
+            ttk.Button(nav, text="Hủy / Cancel", command=self._show_list).pack(side="left")
+
+            # ...and everything above it scrolls, matching the wizard. Without
+            # this the camera-error help text pushed the Start-scan button off
+            # the bottom with no way to reach it.
+            scroll = ScrollFrame(self._enroll_frame)
+            scroll.pack(fill="both", expand=True)
+            c = scroll.body
+
             ttk.Label(
-                self._enroll_frame,
+                c,
                 text=f"Đăng ký / Enroll: {name}",
                 font=("Segoe UI", 11, "bold"),
             ).pack(anchor="w", pady=(0, 8))
 
             panel = EnrollPanel(
-                self._enroll_frame, self.root, self._store, fixed_name=name, on_saved=self._on_enroll_saved
+                c, self.root, self._store, fixed_name=name, on_saved=self._on_enroll_saved
             )
             panel.pack(fill="both", expand=False)
             self._active_panel = panel
-
-            nav = ttk.Frame(self._enroll_frame)
-            nav.pack(side="bottom", fill="x", pady=(12, 0))
-            ttk.Button(nav, text="Hủy / Cancel", command=self._show_list).pack(side="left")
 
             self._enroll_frame.pack(fill="both", expand=True)
             panel.enter()
@@ -207,6 +230,7 @@ def run_faces_manager(on_change=None) -> bool:
                 self._active_panel = None
             self.root.destroy()
 
+    enable_dpi_awareness()  # must precede the first tk.Tk()
     root = tk.Tk()
     app = _FacesApp(root)
     try:

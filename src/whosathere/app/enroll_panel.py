@@ -135,12 +135,31 @@ class EnrollPanel(ttk.Frame):
         self._preview_after_id = None
         self._active = False
 
-        self._preview_label = ttk.Label(self, text="", anchor="center", background="#222222")
-        self._preview_label.pack(pady=4)
-        self._preview_label.configure(width=45)
+        # Fixed-pixel holder around the preview label. ttk.Label's `width` is
+        # measured in CHARACTERS, so sizing the label directly made the
+        # reserved preview area depend on the font and the display DPI instead
+        # of matching PREVIEW_SIZE -- and made the panel jump between the
+        # "Opening camera..." text state and the image state.
+        self._preview_holder = ttk.Frame(
+            self, width=PREVIEW_SIZE[0], height=PREVIEW_SIZE[1]
+        )
+        self._preview_holder.pack(pady=4)
+        self._preview_holder.pack_propagate(False)
+        self._preview_label = ttk.Label(
+            self._preview_holder,
+            text="",
+            anchor="center",
+            background="#222222",
+            wraplength=PREVIEW_SIZE[0],
+        )
+        self._preview_label.pack(fill="both", expand=True)
 
-        self._camera_error_label = ttk.Label(self, text="", foreground="#c0392b", wraplength=500)
-        self._camera_error_label.pack(anchor="w")
+        self._camera_error_label = ttk.Label(self, text="", foreground="#c0392b", wraplength=380)
+        self._camera_error_label.pack(anchor="w", fill="x")
+        # Keep the wrap inside the panel: a fixed wraplength wider than the
+        # host window (the faces manager is much narrower than the wizard)
+        # clipped the error text off the right edge.
+        self.bind("<Configure>", self._on_resize)
 
         self._error_buttons = ttk.Frame(self)
         self._retry_button = ttk.Button(
@@ -171,6 +190,10 @@ class EnrollPanel(ttk.Frame):
         )
         self._start_button.pack(anchor="w", pady=4)
         self._start_button.state(["disabled"])
+
+    def _on_resize(self, event):
+        if event.width > 16:
+            self._camera_error_label.configure(wraplength=event.width - 8)
 
     # ---------- lifecycle ----------
 
@@ -282,8 +305,12 @@ class EnrollPanel(ttk.Frame):
         self._preview_label.configure(text="", image="")
         self._camera_error_label.configure(text=CAMERA_ERROR_TEXT)
         self._error_buttons.pack(anchor="w", pady=4)
-        self._retry_button.pack(side="left")
-        self._privacy_button.pack(side="left", padx=(8, 0))
+        # Stacked, not side-by-side: together these two are ~430px wide, which
+        # overflowed the faces manager's narrower window and cut the privacy
+        # button off the right edge. Vertical overflow is scrollable; horizontal
+        # overflow is just lost.
+        self._retry_button.pack(anchor="w")
+        self._privacy_button.pack(anchor="w", pady=(4, 0))
 
     def _open_privacy_settings(self):
         from whosathere.capture.camera import open_camera_privacy_settings
