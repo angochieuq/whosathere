@@ -1,8 +1,10 @@
 ; WhoSatHere Windows installer (Inno Setup 6).
 ;
-; Build order:
+; Build order (both run from the REPO ROOT -- PyInstaller writes dist/ relative
+; to the current directory, so running it from packaging/ puts the output in
+; packaging/dist/ where [Files] below will not find it):
 ;   1. pyinstaller packaging/whosathere.spec        -> dist/whosathere/
-;   2. iscc packaging/installer.iss                 -> dist/WhoSatHere-Setup.exe
+;   2. iscc packaging/installer.iss                 -> WhoSatHere-Setup.exe
 ;
 ; Installs per-user (no admin prompt) into {localappdata}\Programs\WhoSatHere,
 ; creates Start Menu + Desktop shortcuts, and registers in Windows
@@ -38,7 +40,12 @@ AppSupportURL={#MyAppURL}
 DefaultDirName={autopf}\{#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\dist
+; Repo root, not dist\. This is the one file end users are meant to download
+; and double-click, so it should not be buried next to the PyInstaller output
+; (dist\whosathere\ holds two exes and ~350MB of frozen libs -- picking the
+; installer out of that is exactly the confusion this avoids). .gitignore
+; already carries a /WhoSatHere-Setup.exe rule for this location.
+OutputDir=..
 OutputBaseFilename=WhoSatHere-Setup
 SetupIconFile=..\assets\logo.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
