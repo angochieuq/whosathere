@@ -20,6 +20,25 @@ log = logging.getLogger(__name__)
 # was never classified again, so suspect_frames was never reached.
 OBSERVE_HEARTBEAT_S = 3.0
 
+# Evidence-capture decay inside an incident: (incident_age_limit_s, interval_s).
+# Dense at first -- the identifying shots -- then sparse: photo #25 of someone
+# sitting still is near-identical to #24, so past the first minutes one frame
+# a minute proves continued presence just as well. Unthrottled capture (one
+# photo per step) measured 25 photos for a 30-second sit; an hour would be
+# ~2400 photos plus ~720 full-screen captures.
+CAPTURE_DECAY = ((30.0, 5.0), (300.0, 10.0), (float("inf"), 60.0))
+
+# How often a running incident re-checks disk usage (trims old closed
+# incidents, stops capture if this incident alone blows the quota).
+QUOTA_CHECK_INTERVAL_S = 60.0
+
+
+def _decay_interval(age_s: float) -> float:
+    for limit, interval in CAPTURE_DECAY:
+        if age_s < limit:
+            return interval
+    return CAPTURE_DECAY[-1][1]
+
 
 class Agent:
     def __init__(
@@ -50,7 +69,11 @@ class Agent:
         self.current_incident: Incident | None = None
         self.camera_ok: bool = True
         self._incident_mode = "webcam"
+        self._incident_started = 0.0
+        self._last_webcam: float | None = None
         self._last_screenshot: float | None = None
+        self._quota_check_at: float | None = None
+        self._capture_stopped = False
         self._alert_sent = False
         self._alert_retry_at: float | None = None
         self._alert_thread: threading.Thread | None = None
@@ -130,6 +153,10 @@ class Agent:
             if a in (Action.START_INCIDENT_WEBCAM, Action.START_INCIDENT_FULL):
                 self._incident_mode = "full" if a is Action.START_INCIDENT_FULL else "webcam"
                 self.current_incident = self._recorder.start(mode=self._incident_mode)
+                self._incident_started = self._clock()
+                self._last_webcam = None
+                self._quota_check_at = None
+                self._capture_stopped = False
                 self._alert_sent = False
                 self._alert_retry_at = None
                 self._last_screenshot = None
@@ -167,8 +194,14 @@ class Agent:
     def _record(self, frame: np.ndarray) -> None:
         inc = self.current_incident
         assert inc is not None
-        inc.add_webcam(frame)
         now = self._clock()
+        age = now - self._incident_started
+        self._check_quota(inc, now)
+        if not self._capture_stopped and (
+            self._last_webcam is None or now - self._last_webcam >= _decay_interval(age)
+        ):
+            self._last_webcam = now
+            inc.add_webcam(frame)
         if not self._alert_sent and (self._alert_retry_at is None or now >= self._alert_retry_at):
             self._alert_sent = True
             ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -180,15 +213,35 @@ class Agent:
             # Dispatch off the agent lock: notifier HTTP calls (with retries)
             # can take up to ~66s and must never block step()/on_lock/etc.
             self._dispatch_alert_async(inc, alert)
-        if self._incident_mode == "full":
-            now = self._clock()
-            if self._last_screenshot is None or now - self._last_screenshot >= self._cfg.screenshot_interval_s:
+        if self._incident_mode == "full" and not self._capture_stopped:
+            interval = max(self._cfg.screenshot_interval_s, _decay_interval(age))
+            if self._last_screenshot is None or now - self._last_screenshot >= interval:
                 self._last_screenshot = now
                 try:
                     inc.add_screenshot(self._screenshot())
                     inc.log("active_window", title=self._window())
                 except ScreenshotError as e:
                     inc.log("screenshot_failed", error=str(e))
+
+    def _check_quota(self, inc: Incident, now: float) -> None:
+        """Mid-incident disk guard. enforce_quota() at incident close is not
+        enough: it skips the active incident, so one long incident could fill
+        the disk. Every minute, trim old closed incidents and -- if this
+        incident alone is over quota -- stop writing evidence (the timeline
+        and alerts keep going; they're bytes, not megabytes)."""
+        if self._quota_check_at is not None and now < self._quota_check_at:
+            return
+        self._quota_check_at = now + QUOTA_CHECK_INTERVAL_S
+        try:
+            self._recorder.enforce_quota()
+            if not self._capture_stopped and self._recorder.over_quota(inc.dir):
+                self._capture_stopped = True
+                inc.log("capture_stopped_quota")
+                log.warning(
+                    "incident %s exceeds the disk quota; evidence capture stopped", inc.id
+                )
+        except OSError:
+            log.exception("quota check failed")
 
     def _camera_lost(self) -> None:
         if self.policy.state in (State.ARMED, State.INCIDENT) and self.current_incident:

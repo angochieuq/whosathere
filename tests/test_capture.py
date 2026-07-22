@@ -10,9 +10,11 @@ def test_active_window_title_returns_str():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="needs a display")
-def test_screenshot_is_png():
+def test_screenshot_is_jpeg():
+    # JPEG, not PNG: a full-screen PNG runs 1-5MB vs ~300KB at JPEG q85,
+    # and screenshots are the dominant disk cost of a long incident.
     data = grab_screenshot()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert data[:3] == b"\xff\xd8\xff"
 
 
 @pytest.mark.hardware

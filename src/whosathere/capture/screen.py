@@ -15,7 +15,10 @@ def grab_screenshot() -> bytes:
             shot = sct.grab(sct.monitors[1])
             img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
             buf = io.BytesIO()
-            img.save(buf, format="PNG")
+            # JPEG, not PNG: a full-screen PNG runs 1-5MB against ~300KB at
+            # q85, and screenshots dominate the disk cost of a long incident.
+            # Text stays readable at q85.
+            img.save(buf, format="JPEG", quality=85)
             return buf.getvalue()
     except Exception as e:  # locked secure desktop, no display, etc.
         raise ScreenshotError(str(e)) from e

@@ -34,9 +34,9 @@ class Incident:
         self.log("webcam_photo" if ok else "webcam_write_failed", file=p.name)
         return p
 
-    def add_screenshot(self, png: bytes) -> Path:
-        p = self._next("screen", ".png")
-        p.write_bytes(png)
+    def add_screenshot(self, jpeg: bytes) -> Path:
+        p = self._next("screen", ".jpg")
+        p.write_bytes(jpeg)
         self.log("screenshot", file=p.name)
         return p
 
@@ -70,6 +70,12 @@ class IncidentRecorder:
     @staticmethod
     def _dir_size(d: Path) -> int:
         return sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+
+    def over_quota(self, d: Path) -> bool:
+        """True if this one directory alone exceeds the quota. Used by the
+        agent's mid-incident guard: enforce_quota() never touches the active
+        incident, so the agent stops adding to it instead."""
+        return self._dir_size(d) > self._quota
 
     def enforce_quota(self) -> None:
         # st_ctime = creation time on Windows; dir-name timestamp only has 1s resolution

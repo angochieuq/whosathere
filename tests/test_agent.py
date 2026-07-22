@@ -84,7 +84,7 @@ class NeverMotion:
         return False
 
 
-def make_agent(tmp_path, gate=None):
+def make_agent(tmp_path, gate=None, quota_mb=500):
     cfg = Config()
     clock = FakeClock()
     pipeline = FakePipeline()
@@ -96,7 +96,7 @@ def make_agent(tmp_path, gate=None):
         matcher=FakeMatcher(),
         gate=gate if gate is not None else AlwaysMotion(),
         policy=PolicyEngine(cfg, clock=clock),
-        recorder=IncidentRecorder(tmp_path, quota_mb=500),
+        recorder=IncidentRecorder(tmp_path, quota_mb=quota_mb),
         dispatcher=Dispatcher([spy], retries=1, delay_s=0),
         screenshot_fn=lambda: b"\x89PNGfake",
         window_fn=lambda: "notepad.exe",
@@ -142,8 +142,8 @@ def test_full_mode_records_screenshots(tmp_path):
     clock.t += 6
     agent.step()
     files = list(agent.current_incident.dir.iterdir())
-    assert any(f.suffix == ".png" for f in files)  # screenshot saved
-    assert any(f.suffix == ".jpg" for f in files)  # webcam saved
+    assert any(f.name.startswith("screen_") for f in files)  # screenshot saved
+    assert any(f.name.startswith("webcam_") for f in files)  # webcam saved
 
 
 def test_disarm_closes_incident(tmp_path):
@@ -187,7 +187,7 @@ def test_new_incident_screenshots_immediately_after_previous(tmp_path):
     agent.step()
     second_dir = agent.current_incident.dir
     assert second_dir != first_dir
-    assert any(f.suffix == ".png" for f in second_dir.iterdir())
+    assert any(f.name.startswith("screen_") for f in second_dir.iterdir())
 
 
 def test_camera_loss_sets_camera_ok_false_and_recovers(tmp_path):
@@ -255,7 +255,7 @@ def test_stranger_unlock_during_incident_upgrades_to_full_mode(tmp_path):
     agent.step()
 
     files = list(agent.current_incident.dir.iterdir())
-    assert any(f.suffix == ".png" for f in files)
+    assert any(f.name.startswith("screen_") for f in files)
     lines = [
         json.loads(line)
         for line in (agent.current_incident.dir / "timeline.jsonl").read_text().splitlines()
@@ -399,6 +399,100 @@ def test_incident_upgrade_to_full_sends_second_alert(tmp_path):
     # Verify exactly 2 alerts were sent
     assert len(spy.alerts) == 2
     assert "mode=full" in spy.alerts[1].body
+
+
+def _drive_to_incident(agent, pipeline, clock):
+    """Arm and feed STRANGER until INCIDENT starts. Leaves clock at the
+    incident's first recorded frame."""
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    clock.t -= 2  # undo the trailing advance; incident started on last step
+    assert agent.policy.state is State.INCIDENT
+
+
+def _webcam_count(agent):
+    return sum(1 for f in agent.current_incident.dir.iterdir() if f.name.startswith("webcam_"))
+
+
+def _screen_count(agent):
+    return sum(1 for f in agent.current_incident.dir.iterdir() if f.name.startswith("screen_"))
+
+
+def test_webcam_photos_dense_only_in_first_30s(tmp_path):
+    """First 30s of an incident capture densely (identify the person); a
+    30s sit-down must not produce 20+ near-identical photos."""
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    _drive_to_incident(agent, pipeline, clock)
+    start = clock.t
+    while clock.t - start < 30:
+        clock.t += 1.5
+        agent.step()
+    n = _webcam_count(agent)
+    assert 4 <= n <= 8, n  # ~every 5s, not every 1.5s
+
+
+def test_webcam_photos_decay_over_long_incident(tmp_path):
+    """1-hour incident: 5s cadence for 30s, 10s until 5min, 60s after.
+    Old behaviour was one photo per step (~2400/h)."""
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    _drive_to_incident(agent, pipeline, clock)
+    start = clock.t
+    while clock.t - start < 3600:
+        clock.t += 1.5
+        agent.step()
+    n = _webcam_count(agent)
+    assert 60 <= n <= 110, n
+
+
+def test_screenshots_decay_over_long_incident(tmp_path):
+    """Screenshots follow the same decay (old: fixed 5s -> 720 PNG/h)."""
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    agent.on_unlock()  # GRACE
+    pipeline.result = [STRANGER]
+    agent.step()  # full incident
+    start = clock.t
+    while clock.t - start < 600:
+        clock.t += 1.5
+        agent.step()
+    n = _screen_count(agent)
+    # old behaviour: 120 in 10 minutes; decay: ~7 + ~27 + ~5
+    assert n <= 45, n
+
+
+def test_capture_stops_when_incident_exceeds_quota(tmp_path):
+    """Disk must never fill unboundedly: once the active incident alone
+    exceeds the quota, stop writing evidence (timeline + alerts continue)."""
+    agent, pipeline, spy, clock = make_agent(tmp_path, quota_mb=0)
+    _drive_to_incident(agent, pipeline, clock)
+    # run past two quota checks
+    start = clock.t
+    while clock.t - start < 130:
+        clock.t += 1.5
+        agent.step()
+    frozen = _webcam_count(agent)
+    while clock.t - start < 260:
+        clock.t += 1.5
+        agent.step()
+    assert _webcam_count(agent) == frozen  # no growth after stop
+    timeline = (agent.current_incident.dir / "timeline.jsonl").read_text()
+    assert "capture_stopped_quota" in timeline
+
+
+def test_quota_trims_old_incidents_during_long_incident(tmp_path):
+    """Old *closed* incidents get trimmed while a long incident runs --
+    previously quota only ran at incident close."""
+    old = tmp_path / "20200101_000000_dead00"
+    old.mkdir()
+    (old / "webcam_0001.jpg").write_bytes(b"x" * 800_000)
+    agent, pipeline, spy, clock = make_agent(tmp_path, quota_mb=0)
+    _drive_to_incident(agent, pipeline, clock)
+    clock.t += 61
+    agent.step()
+    assert not old.exists()
 
 
 def test_still_stranger_fires_incident_without_motion(tmp_path):

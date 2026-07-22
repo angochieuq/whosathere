@@ -13,11 +13,11 @@ def test_incident_records_evidence(tmp_path):
     rec = IncidentRecorder(tmp_path, quota_mb=500)
     inc = rec.start(mode="webcam")
     p1 = inc.add_webcam(frame())
-    p2 = inc.add_screenshot(b"\x89PNG\r\n\x1a\nfake")
+    p2 = inc.add_screenshot(b"\xff\xd8\xfffake")
     inc.log("stranger_detected", score=0.12)
     inc.close()
-    assert p1.exists() and p1.suffix == ".jpg"
-    assert p2.exists() and p2.suffix == ".png"
+    assert p1.exists() and p1.suffix == ".jpg" and p1.name.startswith("webcam_")
+    assert p2.exists() and p2.suffix == ".jpg" and p2.name.startswith("screen_")
     lines = [json.loads(l) for l in (inc.dir / "timeline.jsonl").read_text().splitlines()]
     events = [l["event"] for l in lines]
     assert events[0] == "incident_start" and "stranger_detected" in events and events[-1] == "incident_end"
@@ -58,6 +58,14 @@ def test_quota_keeps_newest_when_it_fits(tmp_path):
     rec.enforce_quota()
     assert not a.dir.exists()
     assert b.dir.exists()
+
+
+def test_over_quota_reports_single_dir_size(tmp_path):
+    rec = IncidentRecorder(tmp_path, quota_mb=1)
+    inc = rec.start(mode="webcam")
+    assert rec.over_quota(inc.dir) is False
+    inc.add_screenshot(b"x" * 2_000_000)
+    assert rec.over_quota(inc.dir) is True
 
 
 def test_webcam_write_failure_logged(tmp_path, monkeypatch):
