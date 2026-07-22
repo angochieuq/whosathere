@@ -12,15 +12,26 @@
 
 # WhoSatHere
 
-*A security camera for your computer.*
+*Your lock screen keeps them out. WhoSatHere shows you who tried.*
 
-WhoSatHere is an open-source tool that turns the webcam already built into your Windows PC or laptop into a security camera for the machine itself. It watches who sits down while your screen is locked (or while manually armed from the tray), and it only ever speaks up when the person looking at your camera isn't you.
+## The lock screen stops them — it just never tells you
 
-## What is WhoSatHere
+Everything protecting your PC today — the lock screen, your password, Windows Hello — is built to *prevent*. None of it can answer the question you actually ask when you come back to your desk and something feels off:
 
-Most of us already trust our laptop's screen lock to keep people out — but a lock screen doesn't tell you *who tried*. WhoSatHere fills that gap: it enrolls your face once, then quietly watches the webcam feed whenever your session is locked. If it's you, nothing happens. If it's a stranger, WhoSatHere captures evidence (webcam photos, and screenshots plus the active window title if they manage to get past the lock) and sends you an alert over Telegram or a webhook of your choosing — all without a cloud backend, all processed locally on your machine.
+> **"Did someone sit here while I was gone — and who was it?"**
 
-It is not access control, encryption, or anti-theft software. It is a detection and deterrence layer that sits on top of whatever you already use to lock your computer.
+A lock screen fails silently in both directions. If it held, you never learn that someone tried. If it didn't, you never learn what they did. Either way, the person walks away anonymous — and does it again tomorrow.
+
+WhoSatHere closes that gap using the webcam your machine already has. Enroll your face once; whenever the screen locks, it quietly watches the chair. If it's you, nothing happens — ever. If it's not you, you get:
+
+- **A face, not a suspicion.** Webcam photos of whoever sat down, from the first seconds — the shots that turn "I think someone used my laptop" into "it was this person."
+- **An alert on your phone within seconds**, over Telegram, Zalo, email, or your own webhook — while they are still in the chair, not hours later.
+- **What they did, not just that they were there.** If they get past the lock, WhoSatHere adds periodic screenshots and the title of every window they open.
+- **Evidence that holds up.** Each incident lands in its own timestamped folder with photos and a `timeline.jsonl` of every event — something you can actually show HR, your family, or the police.
+
+Everything runs locally on your machine — no cloud backend, no account, no one else's server seeing your camera. Open source, MIT-licensed.
+
+WhoSatHere is not access control, encryption, or anti-theft software, and it never blocks anyone. It is the detection and identification layer your lock screen is missing: the lock is the door — this is the camera pointed at it.
 
 ## How it works
 
@@ -125,8 +136,8 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `suspect_window_s` | `10.0` | Sliding window (seconds) in which `suspect_frames` must occur. |
 | `grace_period_s` | `60.0` | Seconds after an unlock to confirm it was the owner before escalating to `INCIDENT`. |
 | `match_threshold` | `0.42` | Cosine-similarity threshold for a face to count as a match against the enrolled owner. Tune with `whosathere calibrate`. |
-| `screenshot_interval_s` | `5.0` | Seconds between screenshots once in screenshot mode (GRACE/INCIDENT after an unlock). |
-| `incident_quota_mb` | `500` | Maximum total disk space for the incidents folder; oldest non-active incidents are purged first. |
+| `screenshot_interval_s` | `5.0` | Minimum seconds between screenshots in screenshot mode. Capture spacing also decays with incident age (5s for the first 30s, 10s until 5 minutes, then 60s) — the same schedule webcam photos follow — so a long incident doesn't produce thousands of near-identical files. |
+| `incident_quota_mb` | `500` | Maximum total disk space for the incidents folder, re-checked every minute while an incident is running: oldest closed incidents are purged first, and if the active incident alone exceeds the quota, evidence capture stops (alerts and the timeline keep going). |
 | `arm_on_lock` | `true` | Automatically arm when Windows locks the session (in addition to manual arm from the tray). |
 | `telegram.enabled` | `false` | Whether to send alerts via the Telegram notifier. |
 | `telegram.chat_id` | `""` | Telegram chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-telegram-token`, never in this file). |

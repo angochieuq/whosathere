@@ -12,15 +12,26 @@
 
 # WhoSatHere
 
-*Camera an ninh cho máy tính của bạn.*
+*Khóa màn hình ngăn được người lạ. WhoSatHere cho bạn biết đích danh đó là ai.*
 
-WhoSatHere là công cụ mã nguồn mở biến webcam có sẵn trên PC/laptop Windows của bạn thành một camera an ninh cho chính chiếc máy đó. Nó theo dõi ai ngồi vào vị trí trong lúc màn hình đang khóa (hoặc khi bạn tự bật canh từ khay hệ thống), và chỉ lên tiếng khi người đang nhìn vào camera không phải là bạn.
+## Khóa màn hình chặn được họ — nhưng không bao giờ cho bạn biết gì
 
-## WhoSatHere là gì
+Mọi thứ đang bảo vệ máy tính của bạn hôm nay — khóa màn hình, mật khẩu, Windows Hello — đều sinh ra để *ngăn chặn*. Nhưng không thứ nào trả lời được câu hỏi bạn thực sự bật ra khi quay lại bàn làm việc và cảm thấy có gì đó không ổn:
 
-Hầu hết chúng ta đã tin tưởng vào tính năng khóa màn hình để ngăn người khác truy cập máy — nhưng khóa màn hình không cho bạn biết *ai đã thử*. WhoSatHere lấp đầy khoảng trống đó: bạn đăng ký khuôn mặt mình một lần, sau đó công cụ âm thầm theo dõi luồng webcam mỗi khi phiên làm việc bị khóa. Nếu là bạn — không có gì xảy ra. Nếu là người lạ — WhoSatHere ghi lại bằng chứng (ảnh webcam, và screenshot kèm tiêu đề cửa sổ đang hoạt động nếu họ vượt qua được màn hình khóa) rồi gửi cảnh báo qua Telegram hoặc webhook do bạn tự cấu hình — hoàn toàn không qua máy chủ trung gian, mọi thứ xử lý cục bộ trên máy bạn.
+> **"Có ai đã ngồi vào máy mình lúc mình đi vắng không — và đó là ai?"**
 
-Đây không phải là công cụ kiểm soát truy cập, không phải mã hóa, cũng không phải phần mềm chống trộm thiết bị. Đây là lớp *phát hiện và răn đe* nằm bên trên cơ chế khóa màn hình bạn đang dùng.
+Khóa màn hình thất bại trong im lặng ở cả hai chiều. Nếu khóa giữ được, bạn không bao giờ biết đã có người thử. Nếu không giữ được, bạn không bao giờ biết họ đã làm gì. Đằng nào kẻ đó cũng rời đi mà không để lại danh tính — và ngày mai lại làm tiếp.
+
+WhoSatHere lấp đúng khoảng trống đó, bằng chính chiếc webcam có sẵn trên máy. Đăng ký khuôn mặt của bạn một lần; mỗi khi màn hình khóa, nó lặng lẽ canh chiếc ghế. Nếu là bạn — không có gì xảy ra, tuyệt đối. Nếu không phải bạn, bạn nhận được:
+
+- **Một khuôn mặt, không phải một mối nghi ngờ.** Ảnh webcam của người vừa ngồi xuống, ngay từ những giây đầu — thứ biến "hình như có ai dùng máy mình" thành "chính là người này."
+- **Cảnh báo về điện thoại trong vài giây**, qua Telegram, Zalo, email, hoặc webhook của riêng bạn — khi kẻ đó còn đang ngồi trên ghế, không phải nhiều giờ sau.
+- **Họ đã làm gì, chứ không chỉ là họ đã ở đó.** Nếu họ vượt qua được màn hình khóa, WhoSatHere chụp thêm screenshot định kỳ và ghi lại tiêu đề mọi cửa sổ họ mở.
+- **Bằng chứng đứng vững được.** Mỗi vụ việc nằm trong một thư mục riêng có timestamp, kèm ảnh và file `timeline.jsonl` ghi từng sự kiện — thứ bạn có thể đưa ra trước phòng nhân sự, gia đình, hay công an.
+
+Mọi thứ chạy cục bộ trên máy bạn — không máy chủ trung gian, không cần tài khoản, không server của ai khác nhìn thấy camera của bạn. Mã nguồn mở, giấy phép MIT.
+
+WhoSatHere không phải công cụ kiểm soát truy cập, không phải mã hóa, không phải phần mềm chống trộm, và không bao giờ chặn ai. Nó là lớp *phát hiện và chỉ mặt* mà khóa màn hình của bạn còn thiếu: khóa là cánh cửa — còn đây là chiếc camera chĩa vào cánh cửa đó.
 
 ## Cách hoạt động
 
@@ -124,8 +135,8 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `suspect_window_s` | `10.0` | Cửa sổ thời gian trượt (giây) mà `suspect_frames` phải xảy ra trong đó. |
 | `grace_period_s` | `60.0` | Số giây sau khi mở khóa để xác nhận đó là chủ máy trước khi leo thang thành `INCIDENT`. |
 | `match_threshold` | `0.42` | Ngưỡng cosine-similarity để coi một khuôn mặt là khớp với chủ máy đã đăng ký. Tinh chỉnh bằng `whosathere calibrate`. |
-| `screenshot_interval_s` | `5.0` | Số giây giữa các screenshot khi ở chế độ screenshot (GRACE/INCIDENT sau khi mở khóa). |
-| `incident_quota_mb` | `500` | Dung lượng đĩa tối đa cho thư mục incidents; incident cũ (không đang hoạt động) bị xóa trước. |
+| `screenshot_interval_s` | `5.0` | Số giây tối thiểu giữa các screenshot ở chế độ screenshot. Nhịp chụp còn giãn dần theo tuổi incident (5s trong 30s đầu, 10s đến phút thứ 5, sau đó 60s) — cùng lịch với ảnh webcam — để incident kéo dài không sinh ra hàng nghìn file gần giống hệt nhau. |
+| `incident_quota_mb` | `500` | Dung lượng đĩa tối đa cho thư mục incidents, được kiểm tra lại mỗi phút ngay trong lúc incident đang chạy: incident cũ đã đóng bị xóa trước, và nếu riêng incident đang chạy đã vượt quota thì ngừng ghi bằng chứng (cảnh báo và timeline vẫn tiếp tục). |
 | `arm_on_lock` | `true` | Tự động bật canh khi Windows khóa phiên (ngoài việc tự bật canh thủ công từ tray). |
 | `telegram.enabled` | `false` | Có gửi cảnh báo qua notifier Telegram hay không. |
 | `telegram.chat_id` | `""` | Chat ID Telegram để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-telegram-token`, không bao giờ nằm trong file này). |
