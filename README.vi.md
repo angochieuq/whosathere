@@ -14,6 +14,12 @@
 
 *Khóa màn hình ngăn được người lạ. WhoSatHere cho bạn biết đích danh đó là ai.*
 
+<p align="center">
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Tải WhoSatHere-Setup.exe</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases">tất cả bản phát hành</a>
+</p>
+
 ## Khóa màn hình chặn được họ — nhưng không bao giờ cho bạn biết gì
 
 Mọi thứ đang bảo vệ máy tính của bạn hôm nay — khóa màn hình, mật khẩu, Windows Hello — đều sinh ra để *ngăn chặn*. Nhưng không thứ nào trả lời được câu hỏi bạn thực sự bật ra khi quay lại bàn làm việc và cảm thấy có gì đó không ổn:
@@ -58,11 +64,13 @@ Mỗi incident được ghi vào một thư mục riêng có timestamp, kèm fil
 
 ## Cài đặt
 
-**Khuyên dùng: bộ cài Windows.** Chạy **`WhoSatHere-Setup.exe`** — bộ cài
-Windows chuẩn (có tiếng Việt), không cần quyền admin, không cần Python. Nó cài
-theo từng người dùng, tạo shortcut ở Start Menu và Desktop, và đăng ký
-WhoSatHere vào *Settings → Apps → Installed apps*. Build từ mã nguồn qua hai
-bước:
+**Khuyên dùng: bộ cài Windows.**
+[Tải **`WhoSatHere-Setup.exe`**](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe)
+từ [trang Releases](https://github.com/angochieuq/whosathere/releases) rồi
+chạy — bộ cài Windows chuẩn (có tiếng Việt), không cần quyền admin, không cần
+Python. Nó cài theo từng người dùng, tạo shortcut ở Start Menu và Desktop, và
+đăng ký WhoSatHere vào *Settings → Apps → Installed apps*. Hoặc build từ mã
+nguồn qua hai bước:
 
 ```bash
 pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (bản portable)

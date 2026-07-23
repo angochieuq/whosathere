@@ -14,6 +14,12 @@
 
 *Your lock screen keeps them out. WhoSatHere shows you who tried.*
 
+<p align="center">
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Download WhoSatHere-Setup.exe</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases">all releases</a>
+</p>
+
 ## The lock screen stops them — it just never tells you
 
 Everything protecting your PC today — the lock screen, your password, Windows Hello — is built to *prevent*. None of it can answer the question you actually ask when you come back to your desk and something feels off:
@@ -58,11 +64,13 @@ Every incident is written to its own timestamped folder with a `timeline.jsonl` 
 
 ## Install
 
-**Recommended: the Windows installer.** Run **`WhoSatHere-Setup.exe`** — a
-standard Windows setup (English/Vietnamese) that needs no admin rights and no
-Python. It installs per-user, creates Start Menu and Desktop shortcuts, and
-registers WhoSatHere in *Settings → Apps → Installed apps*. Build it from
-source in two steps:
+**Recommended: the Windows installer.**
+[Download **`WhoSatHere-Setup.exe`**](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe)
+from the [Releases page](https://github.com/angochieuq/whosathere/releases)
+and run it — a standard Windows setup (English/Vietnamese) that needs no
+admin rights and no Python. It installs per-user, creates Start Menu and
+Desktop shortcuts, and registers WhoSatHere in *Settings → Apps → Installed
+apps*. Or build it from source in two steps:
 
 ```bash
 pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (portable app)
