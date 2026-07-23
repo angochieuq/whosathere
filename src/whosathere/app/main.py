@@ -140,21 +140,18 @@ def cmd_run() -> int:
         instance.release()
 
 
-def _cmd_run_locked(log: logging.Logger) -> int:
-    from whosathere.app.agent import Agent
-    from whosathere.app.tray import Tray
-    from whosathere.capture.camera import Camera
+def _load_config_and_owners(log: logging.Logger):
+    """First-run flow: load config, and if no owners are enrolled yet, hand
+    off to the setup wizard. Returns (cfg, owners), or (None, None) if setup
+    was declined/failed.
+
+    The config MUST be reloaded after the wizard finishes: the wizard writes
+    notifier settings (zalo/telegram enabled, chat_id) into config.yaml while
+    it runs, and the copy loaded before it predates those writes — building
+    notifiers from the stale copy dispatched every first-run alert to zero
+    channels.
+    """
     from whosathere.enroll.store import NoOwnersError, OwnerStore
-    from whosathere.incident.recorder import IncidentRecorder
-    from whosathere.notify.base import Dispatcher
-    from whosathere.notify.email import EmailNotifier, get_email_password
-    from whosathere.notify.telegram import TelegramNotifier, get_telegram_token
-    from whosathere.notify.webhook import WebhookNotifier
-    from whosathere.notify.zalo import ZaloNotifier, get_zalo_token
-    from whosathere.policy.engine import PolicyEngine, State
-    from whosathere.triggers.windows import WindowsSessionTrigger
-    from whosathere.vision.face import FaceMatcher, FacePipeline
-    from whosathere.vision.gate import MotionGate
 
     cfg_path = config_path()
     created = not cfg_path.exists()
@@ -174,11 +171,33 @@ def _cmd_run_locked(log: logging.Logger) -> int:
         except Exception:
             log.exception("setup wizard failed to launch")
             wizard_ok = False
-        if wizard_ok:
-            owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
-        else:
+        if not wizard_ok:
             print(f"error: {e}", file=sys.stderr)
-            return 1
+            return None, None
+        owners = OwnerStore(app_data_dir() / "owners.npz").load_all()
+        cfg = load_config()
+    return cfg, owners
+
+
+def _cmd_run_locked(log: logging.Logger) -> int:
+    from whosathere.app.agent import Agent
+    from whosathere.app.tray import Tray
+    from whosathere.capture.camera import Camera
+    from whosathere.enroll.store import NoOwnersError, OwnerStore
+    from whosathere.incident.recorder import IncidentRecorder
+    from whosathere.notify.base import Dispatcher
+    from whosathere.notify.email import EmailNotifier, get_email_password
+    from whosathere.notify.telegram import TelegramNotifier, get_telegram_token
+    from whosathere.notify.webhook import WebhookNotifier
+    from whosathere.notify.zalo import ZaloNotifier, get_zalo_token
+    from whosathere.policy.engine import PolicyEngine, State
+    from whosathere.triggers.windows import WindowsSessionTrigger
+    from whosathere.vision.face import FaceMatcher, FacePipeline
+    from whosathere.vision.gate import MotionGate
+
+    cfg, owners = _load_config_and_owners(log)
+    if cfg is None:
+        return 1
 
     notifiers = []
     if cfg.telegram.enabled:

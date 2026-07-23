@@ -1,3 +1,4 @@
+import logging
 import sys
 
 from whosathere.app import main as main_module
@@ -155,6 +156,48 @@ def test_cmd_set_email_password_invokes_keyring_setter(monkeypatch, capsys):
     )
     assert main_module.cmd_set_email_password("hunter2") == 0
     assert captured == {"password": "hunter2"}
+
+
+def test_first_run_reloads_config_written_by_wizard(tmp_path, monkeypatch):
+    """Fresh install: the wizard saves notifier settings (zalo.enabled,
+    chat_id, keyring token) into config.yaml while it runs. The run path
+    must reload the config afterwards — the copy read before the wizard has
+    every channel disabled, so building notifiers from it dispatched every
+    first-run alert to zero channels ("alert_dispatch", "results": {})."""
+    import numpy as np
+
+    from whosathere.config import load_config, save_config
+    from whosathere.enroll.store import OwnerStore
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+
+    def fake_wizard():
+        OwnerStore(tmp_path / "WhoSatHere" / "owners.npz").save(
+            "anh", [np.ones(512, dtype=np.float32)]
+        )
+        cfg = load_config()
+        cfg.zalo.enabled = True
+        cfg.zalo.chat_id = "abc123"
+        save_config(cfg)
+        return True
+
+    monkeypatch.setattr("whosathere.app.setup_wizard.run_setup_wizard", fake_wizard)
+    cfg, owners = main_module._load_config_and_owners(logging.getLogger("test"))
+    assert cfg is not None
+    assert cfg.zalo.enabled is True
+    assert cfg.zalo.chat_id == "abc123"
+    assert len(owners) == 1
+
+
+def test_load_config_and_owners_returns_none_when_wizard_declined(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr("whosathere.app.setup_wizard.run_setup_wizard", lambda: False)
+    cfg, owners = main_module._load_config_and_owners(logging.getLogger("test"))
+    assert cfg is None
+    assert owners is None
+    assert "error:" in capsys.readouterr().err
 
 
 def test_cmd_run_returns_0_when_another_instance_already_running(monkeypatch, capsys):
