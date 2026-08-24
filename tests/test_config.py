@@ -1,6 +1,7 @@
+import socket
 from pathlib import Path
 
-from whosathere.config import Config, ensure_config, load_config
+from whosathere.config import Config, device_label, ensure_config, load_config
 
 
 def test_defaults():
@@ -23,6 +24,19 @@ def test_defaults():
     assert cfg.email.to == ""
     assert cfg.email.use_tls is True
     assert cfg.webhook_url == ""
+    assert cfg.device_name == ""
+
+
+def test_device_label_uses_configured_name():
+    assert device_label(Config(device_name="PC HOME")) == "PC HOME"
+
+
+def test_device_label_strips_whitespace():
+    assert device_label(Config(device_name="  PC DTA  ")) == "PC DTA"
+
+
+def test_device_label_falls_back_to_hostname_when_unset():
+    assert device_label(Config()) == socket.gethostname()
 
 
 def test_load_missing_file_returns_defaults(tmp_path: Path):

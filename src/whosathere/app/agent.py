@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from whosathere.capture.screen import ScreenshotError, active_window_title, grab_screenshot
-from whosathere.config import Config
+from whosathere.config import Config, device_label
 from whosathere.incident.recorder import Incident, IncidentRecorder
 from whosathere.notify.base import Alert, Dispatcher
 from whosathere.policy.engine import Action, Observation, PolicyEngine, State
@@ -56,6 +56,7 @@ class Agent:
         clock: Callable[[], float] = time.monotonic,
     ):
         self._cfg = config
+        self._device = device_label(config)
         self._camera = camera
         self._pipeline = pipeline
         self._matcher = matcher
@@ -206,7 +207,7 @@ class Agent:
             self._alert_sent = True
             ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
             alert = Alert(
-                title="WhoSatHere: stranger detected",
+                title=f"WhoSatHere [{self._device}]: stranger detected",
                 body=f"mode={self._incident_mode} incident={inc.id}",
                 photo_jpeg=jpeg.tobytes() if ok else None,
             )

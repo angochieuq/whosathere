@@ -1,4 +1,5 @@
 import os
+import socket
 from pathlib import Path
 
 import yaml
@@ -25,6 +26,10 @@ class EmailConfig(BaseModel):
 
 
 class Config(BaseModel):
+    # Name for this machine, shown in every alert. Several installs often
+    # share one Telegram bot and chat, so the alert has to say which computer
+    # it came from. Blank means "use the Windows hostname".
+    device_name: str = ""
     frame_interval_s: float = 1.5
     suspect_frames: int = 3
     suspect_window_s: float = 10.0
@@ -37,6 +42,12 @@ class Config(BaseModel):
     zalo: ZaloConfig = ZaloConfig()
     email: EmailConfig = EmailConfig()
     webhook_url: str = ""
+
+
+def device_label(cfg: Config) -> str:
+    """Human-readable name of this machine for alerts: `device_name` from the
+    config if set, otherwise the hostname."""
+    return cfg.device_name.strip() or socket.gethostname()
 
 
 def app_data_dir() -> Path:

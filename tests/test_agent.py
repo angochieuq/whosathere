@@ -84,8 +84,8 @@ class NeverMotion:
         return False
 
 
-def make_agent(tmp_path, gate=None, quota_mb=500):
-    cfg = Config()
+def make_agent(tmp_path, gate=None, quota_mb=500, device_name=""):
+    cfg = Config(device_name=device_name)
     clock = FakeClock()
     pipeline = FakePipeline()
     spy = SpyNotifier()
@@ -131,6 +131,34 @@ def test_stranger_fires_incident_and_alert(tmp_path):
     assert spy.alerts[0].photo_jpeg is not None
     assert agent.current_incident is not None
     assert agent._alert_sent is True
+
+
+def test_alert_title_names_the_machine(tmp_path):
+    """Two installs can share one Telegram bot/chat, so every alert has to say
+    which machine it came from."""
+    agent, pipeline, spy, clock = make_agent(tmp_path, device_name="PC HOME")
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    assert spy.alerts[0].title == "WhoSatHere [PC HOME]: stranger detected"
+
+
+def test_alert_title_falls_back_to_hostname(tmp_path):
+    import socket
+
+    agent, pipeline, spy, clock = make_agent(tmp_path)
+    agent.on_lock()
+    pipeline.result = [STRANGER]
+    for _ in range(3):
+        agent.step()
+        clock.t += 2
+    assert agent._alert_thread is not None
+    agent._alert_thread.join(timeout=5)
+    assert spy.alerts[0].title == f"WhoSatHere [{socket.gethostname()}]: stranger detected"
 
 
 def test_full_mode_records_screenshots(tmp_path):

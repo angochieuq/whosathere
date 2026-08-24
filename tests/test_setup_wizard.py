@@ -3,6 +3,7 @@ import pytest
 
 from whosathere.app.setup_wizard import (
     EnrollCollector,
+    alert_title,
     resolve_email_settings,
     save_email_settings,
     save_telegram_settings,
@@ -112,6 +113,24 @@ def test_send_test_telegram_success(httpx_mock):
     ok, msg = send_test_telegram("TOK", "42")
     assert ok is True
     assert "TOK" not in msg
+
+
+def test_alert_title_carries_the_device_name(tmp_path):
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text("device_name: PC DTA\n", encoding="utf-8")
+    assert alert_title(cfg_path) == "WhoSatHere [PC DTA]"
+
+
+def test_send_test_telegram_names_the_machine(httpx_mock, tmp_path):
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text("device_name: PC HOME\n", encoding="utf-8")
+    httpx_mock.add_response(url="https://api.telegram.org/botTOK/sendMessage", json={"ok": True})
+
+    ok, _ = send_test_telegram("TOK", "42", config_path=cfg_path)
+
+    assert ok is True
+    # form-encoded body, so the space arrives as "+"
+    assert b"WhoSatHere+%5BPC+HOME%5D" in httpx_mock.get_request().read()
 
 
 def test_send_test_telegram_failure_never_leaks_token(httpx_mock):

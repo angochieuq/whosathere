@@ -133,12 +133,24 @@ def save_telegram_settings(token: str, chat_id: str, config_path=None) -> None:
     save_config(cfg, config_path)
 
 
-def send_test_telegram(token: str, chat_id: str) -> tuple[bool, str]:
+def alert_title(config_path=None) -> str:
+    """Alert title carrying this machine's name, e.g. `WhoSatHere [PC HOME]`.
+    Several installs often share one bot token and chat, so a test message
+    that doesn't name its sender is useless for telling them apart.
+    """
+    from whosathere.config import device_label, load_config
+
+    return f"WhoSatHere [{device_label(load_config(config_path))}]"
+
+
+def send_test_telegram(token: str, chat_id: str, config_path=None) -> tuple[bool, str]:
     """Send a test alert. Returns (ok, message) -- message is always safe to
     display (never contains the raw exception, which could leak the token).
     """
     try:
-        TelegramNotifier(chat_id, token).send(Alert("WhoSatHere", "Test OK ✅", None))
+        TelegramNotifier(chat_id, token).send(
+            Alert(alert_title(config_path), "Test OK ✅", None)
+        )
         return True, "✔ Gửi thành công / Sent OK"
     except Exception:
         return False, "✖ Không gửi được — kiểm tra token/chat id / Send failed — check token/chat id"
@@ -158,12 +170,12 @@ def save_zalo_settings(token: str, chat_id: str, config_path=None) -> None:
     save_config(cfg, config_path)
 
 
-def send_test_zalo(token: str, chat_id: str) -> tuple[bool, str]:
+def send_test_zalo(token: str, chat_id: str, config_path=None) -> tuple[bool, str]:
     """Send a test alert. Returns (ok, message) -- message is always safe to
     display (never contains the raw exception, which could leak the token).
     """
     try:
-        ZaloNotifier(chat_id, token).send(Alert("WhoSatHere", "Test OK ✅", None))
+        ZaloNotifier(chat_id, token).send(Alert(alert_title(config_path), "Test OK ✅", None))
         return True, "✔ Gửi thành công / Sent OK"
     except Exception:
         return False, "✖ Không gửi được — kiểm tra token/chat id / Send failed — check token/chat id"
@@ -239,13 +251,13 @@ def resolve_email_settings(
     }
 
 
-def send_test_email(cfg: "EmailConfig", password: str | None) -> None:
+def send_test_email(cfg: "EmailConfig", password: str | None, config_path=None) -> None:
     """Send a test alert over the given (not-yet-saved) email config. Raises
     on failure -- the exception text may contain internal detail (though
     never the password, which EmailNotifier redacts), so GUI callers must
     catch it and show a generic message, never the raw exception text.
     """
-    EmailNotifier(cfg, password).send(Alert("WhoSatHere", "Test OK ✅", None))
+    EmailNotifier(cfg, password).send(Alert(alert_title(config_path), "Test OK ✅", None))
 
 
 def run_setup_wizard() -> bool:
