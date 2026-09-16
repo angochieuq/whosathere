@@ -59,7 +59,10 @@ class IncidentRecorder:
         self._active: "set[Path]" = set()
 
     def start(self, mode: str) -> Incident:
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        # Microseconds, not just seconds: enforce_quota() decides what to delete by
+        # sorting on this name, so the name has to order incidents the way they were
+        # actually created. Two incidents can easily start inside the same second.
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         inc = Incident(self._root / f"{stamp}_{uuid.uuid4().hex[:6]}", mode=mode, on_close=self._mark_closed)
         self._active.add(inc.dir)
         return inc
@@ -78,8 +81,12 @@ class IncidentRecorder:
         return self._dir_size(d) > self._quota
 
     def enforce_quota(self) -> None:
-        # st_ctime = creation time on Windows; dir-name timestamp only has 1s resolution
-        dirs = sorted([d for d in self._root.iterdir() if d.is_dir()], key=lambda d: d.stat().st_ctime)
+        # Sort by name, which carries the creation time down to the microsecond.
+        # st_ctime looked finer but is only ~1ms on Windows: two incidents started in
+        # the same millisecond got identical values, and sorted() being stable then
+        # fell back to directory order — which is the random suffix. That deleted the
+        # newest incident instead of the oldest roughly once every thirty runs.
+        dirs = sorted((d for d in self._root.iterdir() if d.is_dir()), key=lambda d: d.name)
         sizes = {d: self._dir_size(d) for d in dirs}
         total = sum(sizes.values())
         for d in dirs:
