@@ -77,6 +77,9 @@ pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (bản portable)
 iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 ```
 
+Muốn cập nhật bản đã cài sẵn: `packaging/update-local.bat` chép bản build onedir mới
+đè lên, không đụng tới trình gỡ cài đặt.
+
 Cách khác:
 
 - **Portable:** chỉ cần chép thư mục `dist/whosathere/` tới đâu tuỳ bạn rồi
@@ -146,6 +149,7 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `screenshot_interval_s` | `5.0` | Số giây tối thiểu giữa các screenshot ở chế độ screenshot. Nhịp chụp còn giãn dần theo tuổi incident (5s trong 30s đầu, 10s đến phút thứ 5, sau đó 60s) — cùng lịch với ảnh webcam — để incident kéo dài không sinh ra hàng nghìn file gần giống hệt nhau. |
 | `incident_quota_mb` | `500` | Dung lượng đĩa tối đa cho thư mục incidents, được kiểm tra lại mỗi phút ngay trong lúc incident đang chạy: incident cũ đã đóng bị xóa trước, và nếu riêng incident đang chạy đã vượt quota thì ngừng ghi bằng chứng (cảnh báo và timeline vẫn tiếp tục). |
 | `arm_on_lock` | `true` | Tự động bật canh khi Windows khóa phiên (ngoài việc tự bật canh thủ công từ tray). |
+| `device_name` | `""` | Đặt tên máy này trong mọi cảnh báo, ví dụ `WhoSatHere [PC HOME]: stranger detected`. Để trống thì lấy tên máy Windows. Cần đặt khi hai máy dùng chung một bot token và chat id — không thì không biết ảnh người lạ đến từ máy nào. |
 | `telegram.enabled` | `false` | Có gửi cảnh báo qua notifier Telegram hay không. |
 | `telegram.chat_id` | `""` | Chat ID Telegram để gửi cảnh báo (token bot được lưu riêng qua `whosathere set-telegram-token`, không bao giờ nằm trong file này). |
 | `zalo.enabled` | `false` | Có gửi cảnh báo qua notifier Zalo Bot hay không. |

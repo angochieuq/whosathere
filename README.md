@@ -77,6 +77,9 @@ pyinstaller packaging/whosathere.spec   # -> dist/whosathere/  (portable app)
 iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 ```
 
+To refresh an install you already have, `packaging/update-local.bat` copies a fresh
+onedir build over it without touching the uninstaller.
+
 Alternatives:
 
 - **Portable:** just copy the `dist/whosathere/` folder anywhere and
@@ -147,6 +150,7 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `screenshot_interval_s` | `5.0` | Minimum seconds between screenshots in screenshot mode. Capture spacing also decays with incident age (5s for the first 30s, 10s until 5 minutes, then 60s) — the same schedule webcam photos follow — so a long incident doesn't produce thousands of near-identical files. |
 | `incident_quota_mb` | `500` | Maximum total disk space for the incidents folder, re-checked every minute while an incident is running: oldest closed incidents are purged first, and if the active incident alone exceeds the quota, evidence capture stops (alerts and the timeline keep going). |
 | `arm_on_lock` | `true` | Automatically arm when Windows locks the session (in addition to manual arm from the tray). |
+| `device_name` | `""` | Name this machine in every alert, e.g. `WhoSatHere [PC HOME]: stranger detected`. Blank falls back to the Windows hostname. Set it when two installs share one bot token and chat id, or you cannot tell which computer an intruder photo came from. |
 | `telegram.enabled` | `false` | Whether to send alerts via the Telegram notifier. |
 | `telegram.chat_id` | `""` | Telegram chat ID to send alerts to (the bot token itself is stored separately via `whosathere set-telegram-token`, never in this file). |
 | `zalo.enabled` | `false` | Whether to send alerts via the Zalo Bot notifier. |
