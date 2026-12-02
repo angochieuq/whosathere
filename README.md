@@ -180,6 +180,15 @@ are always text — the incident photo stays in the local incidents folder
 and the alert text says so. The setup wizard's Zalo tab does all of this for
 you, including a "send test" button.
 
+**Disarm from your phone:** while a machine is on guard, message the bot
+`tat canh` (or `tắt canh`) and it disarms, same as the tray's Disarm, and
+replies with its computer name. It re-arms at the next lock as usual. Zalo
+delivers each message to only one reader, so if several machines (or other
+tools) share one bot, each `tat canh` disarms one machine on guard — send it
+again for the next one. To pick a machine, add its `device_name`:
+`tat canh PC HOME`. A reader that catches a message meant for another
+tool asks you to re-send and stays off the bot for a minute.
+
 ### Email alerts
 
 WhoSatHere can send alerts over plain SMTP (stdlib `smtplib`/`email`, no

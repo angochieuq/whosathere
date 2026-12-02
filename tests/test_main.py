@@ -234,3 +234,49 @@ def test_cmd_run_returns_0_when_another_instance_already_running(monkeypatch, ca
     assert fake.released is True
     if sys.platform == "win32":
         assert shown.get("called") is True
+
+
+def test_zalo_command_step(monkeypatch):
+    from whosathere.policy.engine import State
+
+    class FakeAgent:
+        class policy:
+            state = State.ARMED
+
+        disarmed = 0
+
+        def disarm(self):
+            self.disarmed += 1
+
+    class FakeNotifier:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, alert):
+            self.sent.append(alert.title)
+
+    texts, sleeps = [], []
+    monkeypatch.setattr("whosathere.notify.zalo.poll_texts", lambda token, chat_id: texts)
+    agent, notifier = FakeAgent(), FakeNotifier()
+
+    def step():
+        main_module.zalo_command_step(agent, notifier, "TOK", "42", "PC1", sleep=sleeps.append)
+
+    texts[:] = ["tắt canh"]
+    step()
+    assert agent.disarmed == 1 and "PC1" in notifier.sent[-1] and sleeps == []
+
+    texts[:] = ["tat canh pc1"]
+    step()
+    assert agent.disarmed == 2 and sleeps == []
+
+    # another tool's command, then another machine's: hand it back, back off
+    for other in ("im BOD 2h", "tat canh PC HOME"):
+        texts[:] = [other]
+        step()
+    assert agent.disarmed == 2 and len(notifier.sent) == 4 and sleeps == [60, 60]
+
+    FakeAgent.policy.state = State.DISARMED  # off guard: never touch the bot
+    texts[:] = ["tat canh"]
+    step()
+    assert agent.disarmed == 2 and sleeps == [60, 60, 5]

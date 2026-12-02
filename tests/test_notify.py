@@ -6,7 +6,7 @@ from whosathere.notify.base import Alert, Dispatcher
 from whosathere.notify.email import EmailNotifier, smtp_preset_for
 from whosathere.notify.telegram import TelegramNotifier
 from whosathere.notify.webhook import WebhookNotifier
-from whosathere.notify.zalo import ZaloNotifier
+from whosathere.notify.zalo import ZaloNotifier, disarm_target, is_for_device, poll_texts
 
 
 class FlakyNotifier:
@@ -93,6 +93,42 @@ def test_zalo_send_failure_redacts_token(httpx_mock):
     with pytest.raises(RuntimeError) as excinfo:
         ZaloNotifier(chat_id="42", token="TOK").send(Alert("Alert", "camera lost", None))
     assert "TOK" not in str(excinfo.value)
+
+
+def test_zalo_parse_command():
+    import unicodedata
+
+    assert disarm_target("Tắt  canh") == ""
+    assert disarm_target(unicodedata.normalize("NFD", "tắt canh")) == ""
+    assert disarm_target("TATCANH PC  Home") == "pc home"
+    assert disarm_target("/tatcanh pc cty") == "pc cty"
+    assert is_for_device("", "PC HOME") and is_for_device("pc home", "PC HOME")
+    assert not is_for_device("pc cong", "PC HOME")
+    # camwatch shares the bot: its commands must not be taken for ours
+    assert disarm_target("tat BOD") is None
+    assert disarm_target("ds") is None
+
+
+def test_zalo_poll_texts_only_fresh_from_owner_chat(httpx_mock):
+    import time
+
+    def update(chat, text, age_s=0):
+        date = (time.time() - age_s) * 1000
+        return {"message": {"chat": {"id": chat}, "text": text, "date": date}}
+
+    url = "https://bot-api.zaloplatforms.com/botTOK/getUpdates"
+    httpx_mock.add_response(url=url, json={"ok": True, "result": update("42", "tat canh")})
+    httpx_mock.add_response(
+        url=url,
+        json={"ok": True, "result": [update("666", "tat canh"), update("42", "tat canh", 3600)]},
+    )
+    httpx_mock.add_response(url=url, json={"ok": False, "error_code": 408})
+    httpx_mock.add_response(url=url, json={"ok": False, "error_code": 401})
+    assert poll_texts("TOK", "42") == ["tat canh"]
+    assert poll_texts("TOK", "42") == []  # a stranger, and a stale queued command
+    assert poll_texts("TOK", "42") == []  # long-poll timeout
+    with pytest.raises(RuntimeError):
+        poll_texts("TOK", "42")
 
 
 def test_webhook_posts_json(httpx_mock):

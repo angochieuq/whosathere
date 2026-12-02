@@ -1,9 +1,10 @@
 import argparse
 import logging
 import sys
+import threading
 import time
 
-from whosathere.config import app_data_dir, config_path, ensure_config, load_config
+from whosathere.config import app_data_dir, config_path, device_label, ensure_config, load_config
 
 
 def cmd_enroll(name: str) -> int:
@@ -179,6 +180,39 @@ def _load_config_and_owners(log: logging.Logger):
     return cfg, owners
 
 
+def zalo_command_step(agent, notifier, token: str, chat_id: str, host: str, sleep=time.sleep) -> None:
+    """One round of the "tat canh" chat command (disarm from the phone).
+
+    Zalo hands each message to exactly one getUpdates caller, and the bot may
+    be shared with other machines and other tools. So: only poll while this
+    machine is on guard, and after catching a message that is not ours, say so
+    and stay off the bot for a minute so the re-send reaches someone else.
+    """
+    from whosathere.notify.base import Alert
+    from whosathere.notify.zalo import disarm_target, is_for_device, poll_texts
+    from whosathere.policy.engine import State
+
+    if agent.policy.state is State.DISARMED:
+        sleep(5)
+        return
+    for text in poll_texts(token, chat_id):
+        target = disarm_target(text)
+        if target is not None and is_for_device(target, host):
+            agent.disarm()
+            notifier.send(
+                Alert(
+                    f"🔕 WhoSatHere [{host}]: đã tắt canh",
+                    "Máy khác còn canh thì nhắn lại lần nữa.",
+                    None,
+                )
+            )
+        else:
+            notifier.send(
+                Alert(f"↪ WhoSatHere [{host}]", "Lệnh này không phải của máy này, anh gửi lại lần nữa.", None)
+            )
+            sleep(60)
+
+
 def _cmd_run_locked(log: logging.Logger) -> int:
     from whosathere.app.agent import Agent
     from whosathere.app.tray import Tray
@@ -261,6 +295,19 @@ def _cmd_run_locked(log: logging.Logger) -> int:
         recorder=IncidentRecorder(incidents_dir, cfg.incident_quota_mb),
         dispatcher=Dispatcher(notifiers),
     )
+
+    if cfg.zalo.enabled and zalo_token:
+        zalo = ZaloNotifier(cfg.zalo.chat_id, zalo_token)
+
+        def zalo_commands():
+            while True:
+                try:
+                    zalo_command_step(agent, zalo, zalo_token, cfg.zalo.chat_id, device_label(cfg))
+                except Exception as e:
+                    log.warning("zalo commands: %s", e)
+                    time.sleep(30)
+
+        threading.Thread(target=zalo_commands, daemon=True, name="zalo-commands").start()
 
     trigger = WindowsSessionTrigger()
     trigger.start(on_lock=agent.on_lock, on_unlock=agent.on_unlock)

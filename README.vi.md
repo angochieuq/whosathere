@@ -180,6 +180,15 @@ luôn là dạng chữ — ảnh incident vẫn được lưu trong thư mục i
 máy và nội dung cảnh báo có ghi chú điều đó. Tab Zalo trong wizard thiết lập
 sẽ làm giúp bạn toàn bộ việc này, kể cả nút "gửi thử".
 
+**Tắt canh từ điện thoại:** khi máy đang canh, nhắn cho bot `tat canh` (hoặc
+`tắt canh`) là máy tắt canh, giống mục Tắt canh trên tray, và trả lời kèm tên
+máy. Lần khoá máy sau nó canh lại như thường. Zalo chỉ giao mỗi tin cho một
+nơi đọc, nên nếu nhiều máy (hoặc công cụ khác) dùng chung một bot thì mỗi
+lần nhắn `tat canh` tắt một máy đang canh — nhắn lại lần nữa cho máy kế tiếp. Muốn chọn máy thì thêm `device_name` của
+nó: `tat canh PC HOME`.
+Nơi nào bắt nhầm tin của công cụ khác sẽ báo bạn gửi lại và ngừng đọc bot
+một phút.
+
 ### Cảnh báo qua Email
 
 WhoSatHere có thể gửi cảnh báo qua SMTP thuần (dùng `smtplib`/`email` có sẵn
