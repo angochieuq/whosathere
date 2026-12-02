@@ -271,7 +271,7 @@ def test_zalo_command_step(monkeypatch):
     assert agent.disarmed == 2 and sleeps == []
 
     # another tool's command, then another machine's: hand it back, back off
-    for other in ("im BOD 2h", "tat canh PC HOME"):
+    for other in ("im alice 2h", "tat canh PC HOME"):
         texts[:] = [other]
         step()
     assert agent.disarmed == 2 and len(notifier.sent) == 4 and sleeps == [60, 60]

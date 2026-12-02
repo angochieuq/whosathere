@@ -1,5 +1,6 @@
 import os
 import socket
+import sys
 from pathlib import Path
 
 import yaml
@@ -51,8 +52,13 @@ def device_label(cfg: Config) -> str:
 
 
 def app_data_dir() -> Path:
-    base = os.environ.get("LOCALAPPDATA", str(Path.home() / ".local" / "share"))
-    d = Path(base) / "WhoSatHere"
+    if os.environ.get("LOCALAPPDATA"):  # Windows
+        base = Path(os.environ["LOCALAPPDATA"])
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    d = base / "WhoSatHere"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

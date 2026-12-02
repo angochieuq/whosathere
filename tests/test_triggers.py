@@ -62,3 +62,38 @@ def test_start_surfaces_setup_failure_instead_of_dying_silently(monkeypatch):
     t._thread.join(timeout=5)
     assert not t._thread.is_alive()
     t.stop()  # must not hang or raise even though setup never completed
+
+
+def test_polling_trigger_reports_transitions_only():
+    import threading
+
+    from whosathere.triggers.polling import PollingSessionTrigger
+
+    states = iter([False, False, True, True, False])  # first value = state at start
+    events, done = [], threading.Event()
+
+    def is_locked():
+        try:
+            return next(states)
+        except StopIteration:
+            done.set()
+            return False
+
+    t = PollingSessionTrigger(is_locked, interval_s=0.01)
+    t.start(lambda: events.append("lock"), lambda: events.append("unlock"))
+    assert done.wait(5)
+    t.stop()
+    assert t.error is None
+    assert events == ["lock", "unlock"]
+
+
+def test_polling_trigger_surfaces_unavailable_probe():
+    from whosathere.triggers.polling import PollingSessionTrigger
+
+    def boom():
+        raise FileNotFoundError("loginctl")
+
+    t = PollingSessionTrigger(boom)
+    t.start(lambda: None, lambda: None)
+    assert isinstance(t.error, FileNotFoundError)
+    t.stop()

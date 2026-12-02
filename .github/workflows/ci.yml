@@ -2,11 +2,21 @@ name: ci
 on: [push, pull_request]
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 xvfb
       - run: pip install -e .[dev]
-      - run: pytest -v
+      - if: runner.os != 'Linux'
+        run: pytest -v
+      # pystray needs a display to import on Linux
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pytest -v

@@ -10,9 +10,16 @@ log = logging.getLogger(__name__)
 
 
 def open_camera_privacy_settings() -> None:
-    """Open Windows camera privacy settings (no-op off-Windows)."""
+    """Open the OS camera privacy settings (no-op on Linux: there is no
+    system-wide camera permission to grant)."""
     if sys.platform == "win32":
         os.startfile("ms-settings:privacy-webcam")
+    elif sys.platform == "darwin":
+        import subprocess
+
+        subprocess.Popen(
+            ["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"]
+        )
 
 
 def _backends() -> list[int]:

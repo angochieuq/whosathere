@@ -26,3 +26,19 @@ def test_second_acquire_in_same_process_fails_on_windows():
     finally:
         first.release()
         second.release()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file lock")
+def test_second_acquire_fails_on_posix():
+    first = SingleInstance("WhoSatHere_Test_Lock")
+    second = SingleInstance("WhoSatHere_Test_Lock")
+    try:
+        assert first.acquire() is True
+        assert second.acquire() is False
+        assert second.already_running is True
+    finally:
+        first.release()
+        second.release()
+    third = SingleInstance("WhoSatHere_Test_Lock")
+    assert third.acquire() is True  # released locks can be taken again
+    third.release()

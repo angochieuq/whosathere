@@ -15,7 +15,11 @@
 *Your lock screen keeps them out. WhoSatHere shows you who tried.*
 
 <p align="center">
-  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Download WhoSatHere-Setup.exe</b></a>
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-macOS.zip"><b>⬇️&nbsp;macOS</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Linux-x86_64.tar.gz"><b>⬇️&nbsp;Linux</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/angochieuq/whosathere/releases">all releases</a>
 </p>
@@ -80,11 +84,38 @@ iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 To refresh an install you already have, `packaging/update-local.bat` copies a fresh
 onedir build over it without touching the uninstaller.
 
+**macOS and Linux (new in 1.1, experimental).** These builds come out of CI
+and pass the automated tests there, but have not yet been exercised on real
+desktops the way the Windows build has — please report what breaks.
+
+- **macOS (Apple Silicon):** download
+  [`WhoSatHere-macOS.zip`](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-macOS.zip), unzip, and move
+  `WhoSatHere.app` to *Applications*. The app is not signed, so the first
+  launch needs *right-click → Open* (or
+  `xattr -dr com.apple.quarantine /Applications/WhoSatHere.app`). Allow
+  **Camera** when asked, and **Screen Recording** in *System Settings →
+  Privacy & Security* if you want screenshots in incidents. It lives in the
+  menu bar; there is no Dock icon. CLI commands:
+  `/Applications/WhoSatHere.app/Contents/MacOS/whosathere-cli <command>`.
+- **Linux (x86_64):** download
+  [`WhoSatHere-Linux-x86_64.tar.gz`](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Linux-x86_64.tar.gz),
+  extract it anywhere, and run `./whosathere/whosathere` (CLI:
+  `./whosathere/whosathere-cli`). Arm-on-lock reads systemd-logind's
+  `LockedHint` through `loginctl` (GNOME and KDE set it); without it, arm from
+  the tray. The tray menu needs an AppIndicator/StatusNotifier host (on GNOME:
+  the *AppIndicator* extension), and tokens are stored through the Secret
+  Service (GNOME Keyring / KWallet).
+
+Platform differences: the active-window title in incident logs is
+Windows-only, and data lives in `~/Library/Application Support/WhoSatHere`
+(macOS) or `~/.local/share/WhoSatHere` (Linux) instead of
+`%LOCALAPPDATA%\WhoSatHere`.
+
 Alternatives:
 
 - **Portable:** just copy the `dist/whosathere/` folder anywhere and
   double-click `whosathere.exe` — no install step at all.
-- **pip** (requires Windows and Python 3.11+):
+- **pip** (Python 3.11+ on Windows, macOS, or Linux):
 
   ```bash
   pip install whosathere
@@ -255,7 +286,7 @@ issue.
 
 ## Roadmap
 
-- macOS and Linux support (macOS via `screenIsLocked` notifications and TCC camera permission; Linux via logind DBus session events).
+- Signed and notarized macOS build; macOS and Linux tested on real hardware.
 - Optional failed-password trigger (Windows Security Event 4625), for environments where that's available.
 - Liveness detection to reduce photo-spoofing risk.
 - More notifiers: native Discord, ntfy.
@@ -264,7 +295,7 @@ issue.
 
 ## Contributing
 
-Issues and pull requests are welcome. This is an early-stage MVP focused on Windows; if you're interested in the macOS/Linux abstraction work or in adding a notifier, that's a great place to start. Please include tests for behavioral changes — see `docs/testing.md` for the manual end-to-end checklist that complements the automated test suite.
+Issues and pull requests are welcome. This is an early-stage MVP, most mature on Windows; testing the macOS/Linux builds on real machines or adding a notifier is a great place to start. Please include tests for behavioral changes — see `docs/testing.md` for the manual end-to-end checklist that complements the automated test suite.
 
 ## License
 

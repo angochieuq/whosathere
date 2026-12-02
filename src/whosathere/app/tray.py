@@ -1,4 +1,6 @@
 import logging
+import subprocess
+import sys
 import threading
 
 import pystray
@@ -37,7 +39,9 @@ class Tray:
                 pystray.MenuItem("Open incidents / Mở log", self._open_incidents),
                 pystray.MenuItem("Manage faces / Quản lý khuôn mặt", self._manage_faces),
                 pystray.MenuItem(
-                    "Start with Windows / Khởi động cùng Windows",
+                    "Start with Windows / Khởi động cùng Windows"
+                    if sys.platform == "win32"
+                    else "Start at login / Khởi động cùng máy",
                     self._toggle_autostart,
                     checked=lambda item: self._autostart_enabled(),
                 ),
@@ -61,18 +65,27 @@ class Tray:
         one-click convenience."""
         self._arm()
         try:
-            import ctypes
-            import sys
-
             if sys.platform == "win32":
+                import ctypes
+
                 ctypes.windll.user32.LockWorkStation()
+            elif sys.platform == "darwin":
+                # Sleeps the display; that locks only if macOS is set to
+                # require the password immediately after sleep.
+                subprocess.run(["pmset", "displaysleepnow"], check=True)
+            else:
+                subprocess.run(["loginctl", "lock-session"], check=True)
         except Exception:
             log.exception("failed to lock workstation")
 
     def _open_incidents(self):
-        import os
+        if sys.platform == "win32":
+            import os
 
-        os.startfile(self._incidents_dir)  # noqa: S606 - local dir, user action
+            os.startfile(self._incidents_dir)  # noqa: S606 - local dir, user action
+        else:
+            opener = "open" if sys.platform == "darwin" else "xdg-open"
+            subprocess.Popen([opener, str(self._incidents_dir)])
 
     def _manage_faces(self):
         global _faces_manager_open
@@ -87,6 +100,15 @@ class Tray:
     def _run_faces_manager(self):
         global _faces_manager_open
         try:
+            if sys.platform == "darwin":
+                # AppKit allows GUI only on the main thread, which the tray
+                # owns on macOS, so the Tk dialog gets its own process.
+                from whosathere.app.autostart import autostart_argv
+
+                subprocess.run([*autostart_argv()[:-1], "faces", "manage"])
+                if self._reload_faces:
+                    self._reload_faces()
+                return
             from whosathere.app.faces_gui import run_faces_manager
 
             run_faces_manager(on_change=self._reload_faces)
@@ -98,22 +120,11 @@ class Tray:
 
     def _autostart_enabled(self) -> bool:
         try:
-            import sys
+            from whosathere.app.autostart import autostart_enabled
 
-            if sys.platform != "win32":
-                return False
-            import winreg
-
-            from whosathere.app.autostart import RUN_KEY, VALUE
-
-            try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as k:
-                    winreg.QueryValueEx(k, VALUE)
-                    return True
-            except FileNotFoundError:
-                return False
+            return autostart_enabled()
         except Exception:
-            log.exception("failed to read autostart registry state")
+            log.exception("failed to read autostart state")
             return False
 
     def _toggle_autostart(self):
@@ -146,6 +157,10 @@ class Tray:
         else:
             title = "WhoSatHere — đang nghỉ / disarmed"
         self._icon.title = title
+
+    def run(self):
+        """Blocking; macOS requires the tray's event loop on the main thread."""
+        self._icon.run()
 
     def run_detached(self):
         threading.Thread(target=self._icon.run, daemon=True, name="tray").start()

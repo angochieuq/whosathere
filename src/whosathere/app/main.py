@@ -72,6 +72,11 @@ def cmd_faces(action: str, name: str | None = None) -> int:
             for n in names:
                 print(n)
         return 0
+    if action == "manage":
+        from whosathere.app.faces_gui import run_faces_manager
+
+        run_faces_manager()
+        return 0
     if action == "remove":
         assert name is not None
         if store.remove(name):
@@ -225,7 +230,7 @@ def _cmd_run_locked(log: logging.Logger) -> int:
     from whosathere.notify.webhook import WebhookNotifier
     from whosathere.notify.zalo import ZaloNotifier, get_zalo_token
     from whosathere.policy.engine import PolicyEngine, State
-    from whosathere.triggers.windows import WindowsSessionTrigger
+    from whosathere.triggers import make_session_trigger
     from whosathere.vision.face import FaceMatcher, FacePipeline
     from whosathere.vision.gate import MotionGate
 
@@ -309,7 +314,7 @@ def _cmd_run_locked(log: logging.Logger) -> int:
 
         threading.Thread(target=zalo_commands, daemon=True, name="zalo-commands").start()
 
-    trigger = WindowsSessionTrigger()
+    trigger = make_session_trigger()
     trigger.start(on_lock=agent.on_lock, on_unlock=agent.on_unlock)
     if getattr(trigger, "error", None):
         print(
@@ -341,15 +346,27 @@ def _cmd_run_locked(log: logging.Logger) -> int:
         log.info("faces reloaded: matcher now has %d embeddings", len(new_owners))
 
     tray = Tray(agent, incidents_dir, on_quit=quit_, reload_faces=reload_faces)
-    tray.run_detached()
 
-    while running:
-        try:
-            agent.step()
-        except Exception:
-            log.exception("agent step failed")
-        tray.refresh(agent.policy.state is not State.DISARMED, agent.camera_ok)
-        time.sleep(cfg.frame_interval_s)
+    def loop():
+        while running:
+            try:
+                agent.step()
+            except Exception:
+                log.exception("agent step failed")
+            tray.refresh(agent.policy.state is not State.DISARMED, agent.camera_ok)
+            time.sleep(cfg.frame_interval_s)
+
+    if sys.platform == "darwin":
+        # AppKit only runs on the main thread: the tray takes it, the agent
+        # loop moves to a worker. tray.run() returns when Quit stops the icon.
+        worker = threading.Thread(target=loop, name="agent-loop")
+        worker.start()
+        tray.run()
+        running = False
+        worker.join()
+    else:
+        tray.run_detached()
+        loop()
     trigger.stop()
     camera.close()
     return 0
@@ -396,7 +413,7 @@ def cmd_autostart(action: str) -> int:
 
     if action == "on":
         enable_autostart()
-        print("autostart enabled - WhoSatHere will start with Windows")
+        print("autostart enabled - WhoSatHere will start at login")
     else:
         disable_autostart()
         print("autostart disabled")
@@ -429,6 +446,7 @@ def main() -> int:
     f = sub.add_parser("faces")
     faces_sub = f.add_subparsers(dest="faces_action", required=True)
     faces_sub.add_parser("list")
+    faces_sub.add_parser("manage")
     faces_remove = faces_sub.add_parser("remove")
     faces_remove.add_argument("name")
     if len(sys.argv) == 1:

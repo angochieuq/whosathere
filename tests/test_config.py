@@ -75,3 +75,19 @@ def test_load_config_stays_pure_and_does_not_write(tmp_path: Path):
     p = tmp_path / "config.yaml"
     load_config(p)
     assert not p.exists()
+
+
+def test_app_data_dir_per_platform(monkeypatch, tmp_path):
+    import sys
+
+    from whosathere.config import app_data_dir
+
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert app_data_dir() == tmp_path / "Library" / "Application Support" / "WhoSatHere"
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    assert app_data_dir() == tmp_path / "xdg" / "WhoSatHere"
+    monkeypatch.delenv("XDG_DATA_HOME")
+    assert app_data_dir() == tmp_path / ".local" / "share" / "WhoSatHere"

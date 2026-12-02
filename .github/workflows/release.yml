@@ -1,0 +1,61 @@
+# Build the downloadable apps for all three platforms and attach them to the
+# GitHub release of the pushed tag (PyInstaller cannot cross-compile, so each
+# OS builds its own).
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:  # build-only dry run: nothing is uploaded without a tag
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: WhoSatHere-Setup.exe
+          - os: macos-latest
+            asset: WhoSatHere-macOS.zip
+          - os: ubuntu-22.04
+            asset: WhoSatHere-Linux-x86_64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 xvfb libgirepository1.0-dev libcairo2-dev \
+            gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1
+          pip install "PyGObject<3.51"
+      - run: pip install -e . pyinstaller
+      - run: pyinstaller --noconfirm packaging/whosathere.spec
+
+      - if: runner.os == 'Windows'
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\installer.iss
+          dist\whosathere\whosathere-cli.exe faces list
+      - if: runner.os == 'macOS'
+        run: |
+          dist/WhoSatHere.app/Contents/MacOS/whosathere-cli faces list
+          ditto -c -k --keepParent dist/WhoSatHere.app WhoSatHere-macOS.zip
+      - if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a dist/whosathere/whosathere-cli faces list
+          tar -C dist -czf WhoSatHere-Linux-x86_64.tar.gz whosathere
+
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" --title "WhoSatHere ${GITHUB_REF_NAME#v}" --generate-notes || true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}

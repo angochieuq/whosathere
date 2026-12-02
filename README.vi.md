@@ -15,7 +15,11 @@
 *Khóa màn hình ngăn được người lạ. WhoSatHere cho bạn biết đích danh đó là ai.*
 
 <p align="center">
-  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Tải WhoSatHere-Setup.exe</b></a>
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Setup.exe"><b>⬇️&nbsp;Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-macOS.zip"><b>⬇️&nbsp;macOS</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Linux-x86_64.tar.gz"><b>⬇️&nbsp;Linux</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/angochieuq/whosathere/releases">tất cả bản phát hành</a>
 </p>
@@ -80,11 +84,38 @@ iscc packaging/installer.iss            # -> dist/WhoSatHere-Setup.exe
 Muốn cập nhật bản đã cài sẵn: `packaging/update-local.bat` chép bản build onedir mới
 đè lên, không đụng tới trình gỡ cài đặt.
 
+**macOS và Linux (mới ở bản 1.1, thử nghiệm).** Hai bản này do CI build và
+qua được bộ test tự động ở đó, nhưng chưa được chạy kỹ trên máy thật như bản
+Windows — gặp lỗi xin báo lại.
+
+- **macOS (Apple Silicon):** tải
+  [`WhoSatHere-macOS.zip`](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-macOS.zip), giải nén rồi kéo
+  `WhoSatHere.app` vào *Applications*. App chưa được ký, nên lần mở đầu phải
+  *chuột phải → Open* (hoặc chạy
+  `xattr -dr com.apple.quarantine /Applications/WhoSatHere.app`). Cho phép
+  **Camera** khi được hỏi, và **Screen Recording** trong *System Settings →
+  Privacy & Security* nếu muốn có ảnh chụp màn hình trong incident. App nằm
+  trên thanh menu, không có icon ở Dock. Lệnh CLI:
+  `/Applications/WhoSatHere.app/Contents/MacOS/whosathere-cli <lệnh>`.
+- **Linux (x86_64):** tải
+  [`WhoSatHere-Linux-x86_64.tar.gz`](https://github.com/angochieuq/whosathere/releases/latest/download/WhoSatHere-Linux-x86_64.tar.gz),
+  giải nén ở đâu cũng được rồi chạy `./whosathere/whosathere` (CLI:
+  `./whosathere/whosathere-cli`). Tự canh khi khoá máy dựa vào `LockedHint`
+  của systemd-logind qua `loginctl` (GNOME và KDE có đặt); không có thì bật
+  canh từ tray. Menu tray cần AppIndicator/StatusNotifier (trên GNOME: tiện
+  ích *AppIndicator*), và token được lưu qua Secret Service (GNOME Keyring /
+  KWallet).
+
+Khác biệt giữa các nền tảng: tiêu đề cửa sổ đang mở trong log incident chỉ có
+trên Windows, và dữ liệu nằm ở `~/Library/Application Support/WhoSatHere`
+(macOS) hoặc `~/.local/share/WhoSatHere` (Linux) thay cho
+`%LOCALAPPDATA%\WhoSatHere`.
+
 Cách khác:
 
 - **Portable:** chỉ cần chép thư mục `dist/whosathere/` tới đâu tuỳ bạn rồi
   double-click `whosathere.exe` — không cần bước cài đặt nào.
-- **pip** (yêu cầu Windows và Python 3.11+):
+- **pip** (Python 3.11+ trên Windows, macOS hoặc Linux):
 
   ```bash
   pip install whosathere
@@ -252,7 +283,7 @@ nhận diện, lỗi camera/notifier) — đính kèm file này khi báo lỗi.
 
 ## Lộ trình
 
-- Hỗ trợ macOS và Linux (macOS qua thông báo `screenIsLocked` và quyền camera TCC; Linux qua sự kiện phiên logind DBus).
+- Bản macOS được ký và notarize; macOS và Linux được kiểm thử trên máy thật.
 - Trigger tùy chọn khi nhập sai mật khẩu (Windows Security Event 4625), cho môi trường có sẵn điều kiện này.
 - Liveness detection để giảm rủi ro bị lừa bằng ảnh in.
 - Thêm notifier: Discord native, ntfy.
@@ -261,7 +292,7 @@ nhận diện, lỗi camera/notifier) — đính kèm file này khi báo lỗi.
 
 ## Đóng góp
 
-Chào đón issue và pull request. Đây là bản MVP giai đoạn đầu, tập trung vào Windows; nếu bạn quan tâm đến việc xây dựng lớp abstraction cho macOS/Linux hoặc thêm notifier mới, đó là điểm khởi đầu tốt. Vui lòng kèm test cho các thay đổi về hành vi — xem `docs/testing.md` để biết checklist kiểm thử thủ công end-to-end bổ sung cho bộ test tự động.
+Chào đón issue và pull request. Đây là bản MVP giai đoạn đầu, hoàn thiện nhất trên Windows, còn bản macOS/Linux cần người chạy thử trên máy thật; nếu bạn quan tâm đến việc xây dựng lớp abstraction cho macOS/Linux hoặc thêm notifier mới, đó là điểm khởi đầu tốt. Vui lòng kèm test cho các thay đổi về hành vi — xem `docs/testing.md` để biết checklist kiểm thử thủ công end-to-end bổ sung cho bộ test tự động.
 
 ## Giấy phép
 

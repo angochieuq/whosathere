@@ -101,11 +101,11 @@ def test_zalo_parse_command():
     assert disarm_target("Tắt  canh") == ""
     assert disarm_target(unicodedata.normalize("NFD", "tắt canh")) == ""
     assert disarm_target("TATCANH PC  Home") == "pc home"
-    assert disarm_target("/tatcanh pc cty") == "pc cty"
+    assert disarm_target("/tatcanh pc office") == "pc office"
     assert is_for_device("", "PC HOME") and is_for_device("pc home", "PC HOME")
     assert not is_for_device("pc cong", "PC HOME")
     # camwatch shares the bot: its commands must not be taken for ours
-    assert disarm_target("tat BOD") is None
+    assert disarm_target("tat alice") is None
     assert disarm_target("ds") is None
 
 
