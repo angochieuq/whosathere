@@ -21,11 +21,13 @@ def _icon_image(armed: bool, camera_ok: bool = True):
 
 
 class Tray:
-    def __init__(self, agent, incidents_dir, on_quit, reload_faces=None):
+    def __init__(self, agent, incidents_dir, on_quit, reload_faces=None, reload_settings=None):
         self._agent = agent
         self._incidents_dir = incidents_dir
         self._on_quit = on_quit
         self._reload_faces = reload_faces
+        self._reload_settings = reload_settings
+        self._settings_lock = threading.Lock()
         self._icon = pystray.Icon(
             "whosathere",
             _icon_image(False),
@@ -38,6 +40,7 @@ class Tray:
                 pystray.MenuItem("Disarm / Tắt canh", self._disarm),
                 pystray.MenuItem("Open incidents / Mở log", self._open_incidents),
                 pystray.MenuItem("Manage faces / Quản lý khuôn mặt", self._manage_faces),
+                pystray.MenuItem("Settings / Cài đặt", self._settings),
                 pystray.MenuItem(
                     "Start with Windows / Khởi động cùng Windows"
                     if sys.platform == "win32"
@@ -96,6 +99,29 @@ class Tray:
         threading.Thread(
             target=self._run_faces_manager, daemon=True, name="faces-manager"
         ).start()
+
+    def _settings(self):
+        threading.Thread(target=self._run_settings, daemon=True, name="settings").start()
+
+    def _run_settings(self):
+        if not self._settings_lock.acquire(blocking=False):
+            return  # dialog already open
+        try:
+            if sys.platform == "darwin":
+                # GUI only on the main thread on macOS (owned by the tray).
+                from whosathere.app.autostart import autostart_argv
+
+                subprocess.run([*autostart_argv()[:-1], "settings"])
+                if self._reload_settings:
+                    self._reload_settings()
+                return
+            from whosathere.app.settings_gui import run_settings
+
+            run_settings(on_change=self._reload_settings)
+        except Exception:
+            log.exception("settings dialog failed")
+        finally:
+            self._settings_lock.release()
 
     def _run_faces_manager(self):
         global _faces_manager_open

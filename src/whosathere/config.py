@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class TelegramConfig(BaseModel):
@@ -34,6 +34,9 @@ class Config(BaseModel):
     frame_interval_s: float = 1.5
     suspect_frames: int = 3
     suspect_window_s: float = 10.0
+    # A stranger must stay in view this long before an alert, so someone
+    # walking past is ignored. 0 = alert as soon as suspect_frames is reached.
+    min_presence_s: float = Field(default=0.0, ge=0)
     grace_period_s: float = 60.0
     match_threshold: float = 0.42
     screenshot_interval_s: float = 5.0

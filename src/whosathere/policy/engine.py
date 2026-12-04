@@ -36,6 +36,8 @@ class PolicyEngine:
         self._clock = clock
         self._state = State.DISARMED
         self._stranger_times: deque[float] = deque()
+        # Start of the current stranger visit; a gap over suspect_window_s starts a new one.
+        self._seen_since: float | None = None
         self._grace_started = 0.0
         # Consecutive OWNER observations while in INCIDENT. Two in a row end
         # the incident and disarm: the owner is back, stop photographing them.
@@ -82,13 +84,20 @@ class PolicyEngine:
         now = self._clock()
         if self._state is State.ARMED:
             if obs is Observation.STRANGER:
+                last = self._stranger_times[-1] if self._stranger_times else None
+                if last is None or now - last > self._cfg.suspect_window_s:
+                    self._seen_since = now
                 self._stranger_times.append(now)
                 self._trim(now)
-                if len(self._stranger_times) >= self._cfg.suspect_frames:
+                if (
+                    len(self._stranger_times) >= self._cfg.suspect_frames
+                    and now - self._seen_since >= self._cfg.min_presence_s
+                ):
                     self._enter(State.INCIDENT)
                     return [Action.START_INCIDENT_WEBCAM]
             elif obs is Observation.OWNER:
                 self._stranger_times.clear()
+                self._seen_since = None
         elif self._state is State.GRACE:
             if obs is Observation.OWNER:
                 self._enter(State.DISARMED)
@@ -121,4 +130,5 @@ class PolicyEngine:
             log.info("state: %s -> %s", self._state.name, state.name)
         self._state = state
         self._stranger_times.clear()
+        self._seen_since = None
         self._owner_streak = 0

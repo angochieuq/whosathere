@@ -201,3 +201,21 @@ def test_stranger_resets_owner_streak_during_incident():
     assert p.state is State.INCIDENT
     p.on_observation(Observation.OWNER)
     assert p.state is State.DISARMED
+
+
+def test_min_presence_ignores_passerby_but_catches_sitter():
+    clock = FakeClock()
+    eng = PolicyEngine(Config(min_presence_s=15), clock=clock)
+    eng.on_lock()
+    for _ in range(3):  # walks past: 3 frames over 3s, then gone
+        assert eng.on_observation(Observation.STRANGER) == []
+        clock.t += 1.5
+    clock.t += 30  # gap > suspect_window_s: next sighting is a new visit
+    actions = []
+    for _ in range(12):  # sits down: seen every 1.5s
+        actions = eng.on_observation(Observation.STRANGER)
+        if actions:
+            break
+        clock.t += 1.5
+    assert actions == [Action.START_INCIDENT_WEBCAM]
+    assert clock.t - 1000.0 - 4.5 - 30 >= 15

@@ -200,7 +200,11 @@ def zalo_command_step(agent, notifier, token: str, chat_id: str, host: str, slee
     if agent.policy.state is State.DISARMED:
         sleep(5)
         return
-    for text in poll_texts(token, chat_id):
+    texts = poll_texts(token, chat_id)
+    if not texts:
+        # getUpdates often answers at once instead of long-polling; don't spin on it.
+        sleep(2)
+    for text in texts:
         target = disarm_target(text)
         if target is not None and is_for_device(target, host):
             agent.disarm()
@@ -345,7 +349,16 @@ def _cmd_run_locked(log: logging.Logger) -> int:
         agent.set_matcher(FaceMatcher(new_owners, cfg.match_threshold))
         log.info("faces reloaded: matcher now has %d embeddings", len(new_owners))
 
-    tray = Tray(agent, incidents_dir, on_quit=quit_, reload_faces=reload_faces)
+    def reload_settings():
+        # Agent, policy and the Zalo thread all read this same cfg object.
+        new = load_config()
+        cfg.device_name = new.device_name
+        cfg.min_presence_s = new.min_presence_s
+        log.info("settings reloaded: device=%s min_presence_s=%s", device_label(cfg), cfg.min_presence_s)
+
+    tray = Tray(
+        agent, incidents_dir, on_quit=quit_, reload_faces=reload_faces, reload_settings=reload_settings
+    )
 
     def loop():
         while running:
@@ -434,6 +447,7 @@ def main() -> int:
     ep.add_argument("password")
     sub.add_parser("calibrate")
     sub.add_parser("setup")
+    sub.add_parser("settings")
     a = sub.add_parser("autostart")
     a.add_argument("action", choices=["on", "off"])
     u = sub.add_parser("uninstall")
@@ -466,6 +480,11 @@ def main() -> int:
         return cmd_calibrate()
     if args.cmd == "setup":
         return cmd_setup()
+    if args.cmd == "settings":
+        from whosathere.app.settings_gui import run_settings
+
+        run_settings()
+        return 0
     if args.cmd == "autostart":
         return cmd_autostart(args.action)
     if args.cmd == "uninstall":

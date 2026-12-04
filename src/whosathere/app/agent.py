@@ -56,7 +56,6 @@ class Agent:
         clock: Callable[[], float] = time.monotonic,
     ):
         self._cfg = config
-        self._device = device_label(config)
         self._camera = camera
         self._pipeline = pipeline
         self._matcher = matcher
@@ -207,7 +206,7 @@ class Agent:
             self._alert_sent = True
             ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
             alert = Alert(
-                title=f"WhoSatHere [{self._device}]: stranger detected",
+                title=f"WhoSatHere [{device_label(self._cfg)}]: stranger detected",
                 body=f"mode={self._incident_mode} incident={inc.id}",
                 photo_jpeg=jpeg.tobytes() if ok else None,
             )

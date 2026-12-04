@@ -176,6 +176,7 @@ Config file: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (created with defaults on f
 | `frame_interval_s` | `1.5` | Seconds between webcam frames while armed. Lower = more responsive, more CPU. |
 | `suspect_frames` | `3` | Number of unmatched-face frames required within `suspect_window_s` before an incident is raised. |
 | `suspect_window_s` | `10.0` | Sliding window (seconds) in which `suspect_frames` must occur. |
+| `min_presence_s` | `0.0` | Seconds an unknown face must stay in view before an incident, so someone walking past is ignored (e.g. `15`). Frames more than `suspect_window_s` apart count as a new visit. `0` = alert as soon as `suspect_frames` is reached. Also editable from the tray: *Settings*. |
 | `grace_period_s` | `60.0` | Seconds after an unlock to confirm it was the owner before escalating to `INCIDENT`. |
 | `match_threshold` | `0.42` | Cosine-similarity threshold for a face to count as a match against the enrolled owner. Tune with `whosathere calibrate`. |
 | `screenshot_interval_s` | `5.0` | Minimum seconds between screenshots in screenshot mode. Capture spacing also decays with incident age (5s for the first 30s, 10s until 5 minutes, then 60s) — the same schedule webcam photos follow — so a long incident doesn't produce thousands of near-identical files. |

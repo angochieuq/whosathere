@@ -175,6 +175,7 @@ File config: `%LOCALAPPDATA%\WhoSatHere\config.yaml` (tự tạo với giá tr�
 | `frame_interval_s` | `1.5` | Số giây giữa các frame webcam khi đang canh. Thấp hơn = phản ứng nhanh hơn, tốn CPU hơn. |
 | `suspect_frames` | `3` | Số frame mặt không khớp cần có trong `suspect_window_s` để tạo incident. |
 | `suspect_window_s` | `10.0` | Cửa sổ thời gian trượt (giây) mà `suspect_frames` phải xảy ra trong đó. |
+| `min_presence_s` | `0.0` | Số giây mặt lạ phải ở trong khung hình trước khi báo, để bỏ qua người đi ngang (ví dụ `15`). Hai frame cách nhau quá `suspect_window_s` tính là lượt mới. `0` = báo ngay khi đủ `suspect_frames`. Sửa được ở tray: *Cài đặt*. |
 | `grace_period_s` | `60.0` | Số giây sau khi mở khóa để xác nhận đó là chủ máy trước khi leo thang thành `INCIDENT`. |
 | `match_threshold` | `0.42` | Ngưỡng cosine-similarity để coi một khuôn mặt là khớp với chủ máy đã đăng ký. Tinh chỉnh bằng `whosathere calibrate`. |
 | `screenshot_interval_s` | `5.0` | Số giây tối thiểu giữa các screenshot ở chế độ screenshot. Nhịp chụp còn giãn dần theo tuổi incident (5s trong 30s đầu, 10s đến phút thứ 5, sau đó 60s) — cùng lịch với ảnh webcam — để incident kéo dài không sinh ra hàng nghìn file gần giống hệt nhau. |
