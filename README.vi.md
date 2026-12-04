@@ -57,7 +57,7 @@ GRACE --(người lạ, hoặc không thấy mặt chủ trước khi hết hạ
 INCIDENT --(thấy mặt chủ 2 lần liên tiếp, hoặc bấm Disarm trên tray)--> DISARMED
 ```
 
-Mặc định, cần `suspect_frames = 3` frame mặt không khớp trong vòng `suspect_window_s = 10` giây mới kích hoạt incident — đủ để bỏ qua người đi ngang phía sau bạn trong chốc lát, nhưng vẫn đủ nhanh để bắt được người ngồi xuống và nhìn vào màn hình.
+Mặc định, cần `suspect_frames = 3` frame mặt không khớp trong vòng `suspect_window_s = 10` giây mới kích hoạt incident — đủ để bỏ qua người đi ngang phía sau bạn trong chốc lát, nhưng vẫn đủ nhanh để bắt được người ngồi xuống và nhìn vào màn hình. Vẫn bị báo vì người đi ngang? Vào *Cài đặt → Chỉ báo khi người lạ ở lại ít nhất* (`min_presence_s`) và đặt 10–20 giây.
 
 **Việc thu bằng chứng diễn ra theo 2 pha**, vì bản thân Windows đã giới hạn những gì có thể làm:
 
@@ -164,7 +164,7 @@ whosathere run
 
 Tùy chọn: `whosathere calibrate` hiển thị điểm số match theo thời gian thực so với khuôn mặt đã đăng ký, giúp bạn kiểm tra `match_threshold` trước khi tin tưởng nó; `whosathere autostart {on,off}` bật/tắt việc tự động chạy WhoSatHere mỗi khi bạn đăng nhập Windows. `whosathere faces list` / `whosathere faces remove <ten>` quản lý khuôn mặt đã đăng ký từ dòng lệnh.
 
-Icon trên tray cho biết ngay trạng thái đang canh (đỏ) hay đã tắt canh (xanh), với menu chuột phải gồm **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (thêm, đăng ký lại, hoặc xóa khuôn mặt đã đăng ký mà không cần khởi động lại), **Start with Windows**, và **Quit**.
+Icon trên tray cho biết ngay trạng thái đang canh (đỏ) hay đã tắt canh (xanh), với menu chuột phải gồm **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (thêm, đăng ký lại, hoặc xóa khuôn mặt đã đăng ký mà không cần khởi động lại), **Cài đặt** (tên máy và số giây người lạ phải ở lại mới báo; lưu là có hiệu lực ngay), **Start with Windows**, và **Quit**.
 
 ## Cấu hình
 

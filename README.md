@@ -57,7 +57,7 @@ GRACE --(stranger, or no owner face seen before timeout)--> INCIDENT (screenshot
 INCIDENT --(owner's face seen 2x in a row, or Disarm from the tray)--> DISARMED
 ```
 
-By default it takes `suspect_frames = 3` frames of an unmatched face within `suspect_window_s = 10` seconds to trigger an incident — enough to ignore someone briefly walking past behind you, but fast enough to catch someone who sits down and looks at the screen.
+By default it takes `suspect_frames = 3` frames of an unmatched face within `suspect_window_s = 10` seconds to trigger an incident — enough to ignore someone briefly walking past behind you, but fast enough to catch someone who sits down and looks at the screen. Still getting alerts from people walking past? Set *Settings → Alert only after a stranger stays* (`min_presence_s`) to 10–20 seconds.
 
 **Evidence capture happens in two phases**, because Windows itself limits what's possible:
 
@@ -165,7 +165,7 @@ whosathere run
 
 Optional: `whosathere calibrate` streams live match scores against your enrolled face so you can sanity-check `match_threshold` before relying on it, and `whosathere autostart {on,off}` toggles launching WhoSatHere automatically when you log into Windows. `whosathere faces list` / `whosathere faces remove <name>` manage enrolled faces from the command line.
 
-The tray icon shows armed (red) vs. disarmed (green) at a glance, with a right-click menu for **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (add, re-enroll, or remove enrolled faces without restarting), **Start with Windows**, and **Quit**.
+The tray icon shows armed (red) vs. disarmed (green) at a glance, with a right-click menu for **Arm now**, **Disarm**, **Open incidents**, **Manage faces** (add, re-enroll, or remove enrolled faces without restarting), **Settings** (device name and how long a stranger must stay before an alert; applies immediately), **Start with Windows**, and **Quit**.
 
 ## Configuration
 
