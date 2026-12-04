@@ -17,7 +17,7 @@
 ; copies must be removed through Windows so the Add/Remove entry goes away too.
 
 #define MyAppName "WhoSatHere"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.2"
 #define MyAppPublisher "WhoSatHere contributors"
 #define MyAppURL "https://github.com/angochieuq/whosathere"
 #define MyAppExeName "whosathere.exe"
