@@ -39,4 +39,6 @@ def setup_file_logging(data_dir: Path | None = None) -> Path:
     root.addHandler(handler)
     if root.level > logging.INFO or root.level == logging.NOTSET:
         root.setLevel(logging.INFO)
+    # httpx logs every request URL at INFO, and bot tokens live in the URL.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     return path
